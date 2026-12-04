@@ -18,4 +18,7 @@ omegaconf==2.3.0
 faster-whisper==1.1.0
 clearvoice==0.1.2
 silero-vad==5.1.2
+einops==0.8.0
+pandas==2.2.3
+rich==13.9.4
 # resemble-enhance is installed via `pip install --no-deps resemble-enhance==0.0.1` in setup_macos.sh to avoid deepspeed on macOS arm64

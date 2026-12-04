@@ -1,0 +1,83 @@
+name: Build & Release macOS (Apple Silicon)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to build and attach"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Rust (aarch64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Install static arm64 ffmpeg & ffprobe (with brew fallback)
+        run: |
+          mkdir -p "$RUNNER_TEMP/ffmpeg-bin"
+          if curl -fL "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip" -o "$RUNNER_TEMP/ffmpeg.zip" && \
+             curl -fL "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffprobe.zip" -o "$RUNNER_TEMP/ffprobe.zip"; then
+            unzip -o "$RUNNER_TEMP/ffmpeg.zip" -d "$RUNNER_TEMP/ffmpeg-bin"
+            unzip -o "$RUNNER_TEMP/ffprobe.zip" -d "$RUNNER_TEMP/ffmpeg-bin"
+            chmod +x "$RUNNER_TEMP/ffmpeg-bin/ffmpeg" "$RUNNER_TEMP/ffmpeg-bin/ffprobe"
+            echo "FFMPEG_STATIC_PATH=$RUNNER_TEMP/ffmpeg-bin/ffmpeg" >> "$GITHUB_ENV"
+            echo "FFPROBE_STATIC_PATH=$RUNNER_TEMP/ffmpeg-bin/ffprobe" >> "$GITHUB_ENV"
+          else
+            brew install ffmpeg
+          fi
+
+      - name: Setup Python venv & frontend dependencies
+        run: ./scripts/setup_macos.sh
+
+      - name: Generate Tauri app icons
+        working-directory: frontend
+        run: npx tauri icon src-tauri/icons/app-icon.png
+
+      - name: Build standalone macOS .app and .dmg
+        run: ./scripts/build_macos.sh
+
+      - name: Upload .dmg and .sha256 to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          DMG_PATH="$(find frontend/src-tauri/target -name "*.dmg" -type f | head -n 1)"
+          if [[ -z "$DMG_PATH" ]]; then
+            echo "DMG artifact not found" >&2
+            exit 1
+          fi
+          SHA_PATH="${DMG_PATH}.sha256"
+          shasum -a 256 "$DMG_PATH" > "$SHA_PATH"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG_PATH" "$SHA_PATH" --clobber
+            gh release edit "$TAG" --draft=false --title "VoxForge Studio $TAG"
+          else
+            gh release create "$TAG" "$DMG_PATH" "$SHA_PATH" \
+              --title "VoxForge Studio $TAG" \
+              --notes "Standalone macOS Apple Silicon build ($TAG). Se macOS segnala app non firmata: \`xattr -cr /Applications/VoxForge\\ Studio.app\`."
+          fi
