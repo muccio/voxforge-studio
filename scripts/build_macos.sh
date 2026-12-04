@@ -53,6 +53,17 @@ if [[ -d "$BACKEND_RES/voxforge-backend" ]]; then
 fi
 chmod 755 "$BACKEND_RES/voxforge-backend"
 
+# Fix macOS OpenSSL dylib mismatch where another wheel overrides Python's libcrypto.3/libssl.3
+echo "==> Ensuring matching OpenSSL dylibs for _ssl..."
+SSL_SO="$("$VENV_PY" -c "import _ssl; print(_ssl.__file__)")"
+for lib in libssl.3.dylib libcrypto.3.dylib; do
+  REAL_LIB="$(otool -L "$SSL_SO" | awk -v l="$lib" '$1 ~ l {print $1; exit}')"
+  if [[ -n "$REAL_LIB" && -f "$REAL_LIB" && -d "$BACKEND_RES/_internal" ]]; then
+    cp -fL "$REAL_LIB" "$BACKEND_RES/_internal/$lib"
+    chmod 755 "$BACKEND_RES/_internal/$lib"
+  fi
+done
+
 echo "==> Bundling ffmpeg and ffprobe..."
 FFMPEG_BIN="${FFMPEG_STATIC_PATH:-$(command -v ffmpeg || true)}"
 FFPROBE_BIN="${FFPROBE_STATIC_PATH:-$(command -v ffprobe || true)}"

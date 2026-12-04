@@ -54,13 +54,33 @@ fn spawn_backend(app: &tauri::App) -> Option<Child> {
             rdir.join("bin")
         };
 
+        let log_dir = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp"))
+            .join("Library")
+            .join("Application Support")
+            .join("VoxForgeStudio");
+        let _ = std::fs::create_dir_all(&log_dir);
+        let log_file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(log_dir.join("backend.log"))
+            .ok();
+        let stdout = log_file
+            .as_ref()
+            .and_then(|f| f.try_clone().ok())
+            .map(Stdio::from)
+            .unwrap_or_else(Stdio::null);
+        let stderr = log_file.map(Stdio::from).unwrap_or_else(Stdio::null);
+
         Command::new(&exe)
             .env("VOXFORGE_PORT", port)
             .env("PYTORCH_ENABLE_MPS_FALLBACK", "1")
             .env("VOXFORGE_FFMPEG_PATH", ffmpeg_res.join("ffmpeg"))
             .env("VOXFORGE_FFPROBE_PATH", ffmpeg_res.join("ffprobe"))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(stdout)
+            .stderr(stderr)
             .spawn()
             .ok()
     } else {
