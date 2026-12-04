@@ -44,7 +44,7 @@ npm install
 
 if [[ -f "$FRONTEND_DIR/src-tauri/icons/app-icon.png" && ! -f "$FRONTEND_DIR/src-tauri/icons/icon.icns" ]]; then
   echo "==> Generating Tauri app icons..."
-  npx tauri icon src-tauri/icons/app-icon.png
+  "$FRONTEND_DIR/node_modules/.bin/tauri" icon src-tauri/icons/app-icon.png
 fi
 
 echo "==> Setup complete."

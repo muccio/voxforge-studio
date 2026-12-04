@@ -66,7 +66,15 @@ chmod +x "$BIN_RES/ffmpeg" "$BIN_RES/ffprobe"
 
 echo "==> Building Tauri macOS .app and .dmg..."
 cd "$FRONTEND_DIR"
-npm run tauri build -- --target aarch64-apple-darwin || npm run tauri build
+TAURI_BIN="$FRONTEND_DIR/node_modules/.bin/tauri"
+if [[ ! -x "$TAURI_BIN" ]]; then
+  echo "==> Installing missing Frontend/Tauri CLI dependencies..."
+  npm install
+fi
+if [[ -f "$FRONTEND_DIR/src-tauri/icons/app-icon.png" && ! -f "$FRONTEND_DIR/src-tauri/icons/icon.icns" ]]; then
+  "$TAURI_BIN" icon src-tauri/icons/app-icon.png
+fi
+"$TAURI_BIN" build --target aarch64-apple-darwin || "$TAURI_BIN" build
 
 echo "==> Cleaning intermediate PyInstaller work directories..."
 rm -rf "$BACKEND_DIR/build" "$BACKEND_DIR/dist"
