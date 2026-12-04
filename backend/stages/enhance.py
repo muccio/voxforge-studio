@@ -17,14 +17,18 @@ def _install_deepspeed_shim() -> None:
     import importlib.machinery
 
     class _DummyModule(types.ModuleType):
-        def __init__(self, name: str):
-            super().__init__(name)
+        def __init__(self, name: str = "deepspeed", *args, **kwargs):
+            super().__init__(str(name))
             self.__path__ = []
             self.__file__ = "<deepspeed-shim>"
 
         def __getattr__(self, name: str):
             if name.startswith("__") and name.endswith("__"):
                 raise AttributeError(name)
+            if name[:1].isupper():
+                cls = type(name, (object,), {"__init__": lambda self, *a, **kw: None})
+                setattr(self, name, cls)
+                return cls
             sub_name = f"{self.__name__}.{name}"
             mod = _DummyModule(sub_name)
             sys.modules[sub_name] = mod
