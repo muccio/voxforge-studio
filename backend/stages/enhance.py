@@ -127,6 +127,15 @@ class EnhanceStage:
             except RuntimeError as exc:
                 if self.device == "mps" and ("MPS" in str(exc) or "65536" in str(exc)):
                     self.device = "cpu"
+                    try:
+                        from resemble_enhance.enhancer import inference as _re_inf
+                        for fn_name in ("load_enhancer", "load_denoiser"):
+                            fn = getattr(_re_inf, fn_name, None)
+                            if fn is not None and hasattr(fn, "cache_clear"):
+                                fn.cache_clear()
+                    except Exception:
+                        pass
+                    gc.collect()
                     if torch.backends.mps.is_available():
                         torch.mps.empty_cache()
                     enhanced, out_sr = _run_model(dwav, seg_sr, "cpu")
@@ -157,6 +166,14 @@ class EnhanceStage:
     def unload(self) -> None:
         self.denoise_fn = None
         self.enhance_fn = None
+        try:
+            from resemble_enhance.enhancer import inference as _re_inf
+            for fn_name in ("load_enhancer", "load_denoiser"):
+                fn = getattr(_re_inf, fn_name, None)
+                if fn is not None and hasattr(fn, "cache_clear"):
+                    fn.cache_clear()
+        except Exception:
+            pass
         gc.collect()
         try:
             import torch
