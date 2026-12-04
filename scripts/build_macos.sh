@@ -68,5 +68,27 @@ echo "==> Building Tauri macOS .app and .dmg..."
 cd "$FRONTEND_DIR"
 npm run tauri build -- --target aarch64-apple-darwin || npm run tauri build
 
-echo "==> Build artifacts:"
-find "$FRONTEND_DIR/src-tauri/target" -maxdepth 4 \( -name "*.dmg" -o -name "*.app" \) 2>/dev/null || true
+echo "==> Cleaning intermediate PyInstaller work directories..."
+rm -rf "$BACKEND_DIR/build" "$BACKEND_DIR/dist"
+
+if [[ "${1:-}" == "--clean-deps" ]]; then
+  DMG_OUT="$(find "$FRONTEND_DIR/src-tauri/target" -name "*.dmg" -type f 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$DMG_OUT" && -f "$DMG_OUT" ]]; then
+    cp -f "$DMG_OUT" "$ROOT_DIR/"
+    echo "==> Copied DMG to $ROOT_DIR/$(basename "$DMG_OUT")"
+  fi
+  echo "==> Removing compilation dependencies and caches..."
+  rm -rf \
+    "$BACKEND_DIR/.venv" \
+    "$BACKEND_DIR/__pycache__" \
+    "$BACKEND_DIR/stages/__pycache__" \
+    "$FRONTEND_DIR/node_modules" \
+    "$FRONTEND_DIR/dist" \
+    "$FRONTEND_DIR/src-tauri/target" \
+    "$BACKEND_RES" \
+    "$BIN_RES"
+  find "$FRONTEND_DIR/src-tauri/icons" -type f ! -name "app-icon.png" -delete 2>/dev/null || true
+else
+  echo "==> Build artifacts:"
+  find "$FRONTEND_DIR/src-tauri/target" -maxdepth 4 \( -name "*.dmg" -o -name "*.app" \) 2>/dev/null || true
+fi

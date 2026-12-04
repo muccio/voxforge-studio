@@ -27,19 +27,24 @@ fi
 echo "==> Creating Python virtual environment in backend/.venv..."
 "$PYTHON_BIN" -m venv "$BACKEND_DIR/.venv"
 source "$BACKEND_DIR/.venv/bin/activate"
-python -m pip install --upgrade pip wheel setuptools
+python -m pip install --no-cache-dir --upgrade pip wheel setuptools
 
 echo "==> Installing Python dependencies..."
-pip install -r "$BACKEND_DIR/requirements.txt"
+pip install --no-cache-dir -r "$BACKEND_DIR/requirements.txt"
 
 echo "==> Installing resemble-enhance without deepspeed (macOS arm64 safe)..."
-pip install --no-deps resemble-enhance==0.0.1
+pip install --no-cache-dir --no-deps resemble-enhance==0.0.1
 
 echo "==> Installing PyInstaller..."
-pip install pyinstaller
+pip install --no-cache-dir pyinstaller
 
 echo "==> Installing Frontend dependencies..."
 cd "$FRONTEND_DIR"
 npm install
+
+if [[ -f "$FRONTEND_DIR/src-tauri/icons/app-icon.png" && ! -f "$FRONTEND_DIR/src-tauri/icons/icon.icns" ]]; then
+  echo "==> Generating Tauri app icons..."
+  npx tauri icon src-tauri/icons/app-icon.png
+fi
 
 echo "==> Setup complete."
