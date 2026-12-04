@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACKEND_DIR="$ROOT_DIR/backend"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+PYTHON_BIN="${PYTHON_BIN:-python3.11}"
+
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+  PYTHON_BIN="python3"
+fi
+
+echo "==> Checking system prerequisites (macOS arm64)..."
+command -v "$PYTHON_BIN" >/dev/null 2>&1 || { echo "Python 3.11+ required"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "Node.js 22+ required"; exit 1; }
+command -v cargo >/dev/null 2>&1 || { echo "Rust/Cargo required (https://rustup.rs)"; exit 1; }
+
+if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then
+    echo "==> Installing ffmpeg via Homebrew..."
+    brew install ffmpeg
+  else
+    echo "ffmpeg and ffprobe not found. Install via Homebrew or place static arm64 binaries in frontend/src-tauri/resources/bin/"
+  fi
+fi
+
+echo "==> Creating Python virtual environment in backend/.venv..."
+"$PYTHON_BIN" -m venv "$BACKEND_DIR/.venv"
+source "$BACKEND_DIR/.venv/bin/activate"
+python -m pip install --upgrade pip wheel setuptools
+
+echo "==> Installing Python dependencies..."
+pip install -r "$BACKEND_DIR/requirements.txt"
+
+echo "==> Installing resemble-enhance without deepspeed (macOS arm64 safe)..."
+pip install --no-deps resemble-enhance==0.0.1
+
+echo "==> Installing PyInstaller..."
+pip install pyinstaller
+
+echo "==> Installing Frontend dependencies..."
+cd "$FRONTEND_DIR"
+npm install
+
+echo "==> Setup complete."

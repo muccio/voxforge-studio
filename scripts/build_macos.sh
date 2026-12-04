@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACKEND_DIR="$ROOT_DIR/backend"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+RES_DIR="$FRONTEND_DIR/src-tauri/resources"
+BACKEND_RES="$RES_DIR/backend"
+BIN_RES="$RES_DIR/bin"
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "Error: build_macos.sh must run on macOS." >&2
+  exit 1
+fi
+
+VENV_PY="$BACKEND_DIR/.venv/bin/python"
+if [[ ! -x "$VENV_PY" ]]; then
+  echo "Missing backend/.venv. Run ./scripts/setup_macos.sh first." >&2
+  exit 1
+fi
+
+echo "==> Cleaning previous bundle resources..."
+rm -rf "$BACKEND_RES" "$BIN_RES" "$BACKEND_DIR/build" "$BACKEND_DIR/dist"
+mkdir -p "$BACKEND_RES" "$BIN_RES"
+
+echo "==> Building standalone PyInstaller --onedir backend..."
+cd "$BACKEND_DIR"
+"$BACKEND_DIR/.venv/bin/pyinstaller" \
+  --noconfirm \
+  --clean \
+  --onedir \
+  --name voxforge-backend \
+  --distpath "$BACKEND_RES" \
+  --workpath "$BACKEND_DIR/build" \
+  --specpath "$BACKEND_DIR/build" \
+  --collect-all clearvoice \
+  --collect-all faster_whisper \
+  --collect-all ctranslate2 \
+  --collect-all resemble_enhance \
+  --collect-all silero_vad \
+  --hidden-import uvicorn.logging \
+  --hidden-import uvicorn.loops.auto \
+  --hidden-import uvicorn.protocols.http.auto \
+  --hidden-import uvicorn.lifespan.on \
+  "$BACKEND_DIR/entry.py"
+
+# Flatten --onedir output so binary lives at resources/backend/voxforge-backend
+if [[ -d "$BACKEND_RES/voxforge-backend" ]]; then
+  TMP_DIR="$RES_DIR/backend_tmp"
+  mv "$BACKEND_RES/voxforge-backend" "$TMP_DIR"
+  rm -rf "$BACKEND_RES"
+  mv "$TMP_DIR" "$BACKEND_RES"
+fi
+chmod +x "$BACKEND_RES/voxforge-backend"
+
+echo "==> Bundling ffmpeg and ffprobe..."
+FFMPEG_BIN="${FFMPEG_STATIC_PATH:-$(command -v ffmpeg || true)}"
+FFPROBE_BIN="${FFPROBE_STATIC_PATH:-$(command -v ffprobe || true)}"
+if [[ -z "$FFMPEG_BIN" || -z "$FFPROBE_BIN" ]]; then
+  echo "Error: ffmpeg/ffprobe not found. Set FFMPEG_STATIC_PATH & FFPROBE_STATIC_PATH or install via brew." >&2
+  exit 1
+fi
+cp -L "$FFMPEG_BIN" "$BIN_RES/ffmpeg"
+cp -L "$FFPROBE_BIN" "$BIN_RES/ffprobe"
+chmod +x "$BIN_RES/ffmpeg" "$BIN_RES/ffprobe"
+
+echo "==> Building Tauri macOS .app and .dmg..."
+cd "$FRONTEND_DIR"
+npm run tauri build -- --target aarch64-apple-darwin || npm run tauri build
+
+echo "==> Build artifacts:"
+find "$FRONTEND_DIR/src-tauri/target" -maxdepth 4 \( -name "*.dmg" -o -name "*.app" \) 2>/dev/null || true

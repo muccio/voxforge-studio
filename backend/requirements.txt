@@ -1,0 +1,21 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+python-multipart==0.0.19
+huggingface_hub==0.27.0
+psutil==6.1.0
+numpy==1.26.4
+scipy==1.14.1
+soundfile==0.12.1
+torch==2.5.1
+torchaudio==2.5.1
+librosa==0.10.2.post1
+tabulate==0.9.0
+resampy==0.4.3
+ptflops==0.7.4
+celluloid==0.2.0
+omegaconf==2.3.0
+faster-whisper==1.1.0
+clearvoice==0.1.2
+silero-vad==5.1.2
+# resemble-enhance is installed via `pip install --no-deps resemble-enhance==0.0.1` in setup_macos.sh to avoid deepspeed on macOS arm64

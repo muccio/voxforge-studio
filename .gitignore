@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+frontend/dist/
+frontend/src-tauri/target/
+frontend/src-tauri/resources/backend/
+frontend/src-tauri/resources/bin/
+build/
+dist/
+*.spec
+*.dmg
+*.sha256
+models/
+.DS_Store
