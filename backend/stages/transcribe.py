@@ -22,7 +22,7 @@ class TranscribeStage:
 
         from faster_whisper import WhisperModel
 
-        model_source = str(pack_dir) if (pack_dir / "model.bin").exists() else "Systran/faster-whisper-large-v3-turbo"
+        model_source = str(pack_dir) if (pack_dir / "model.bin").exists() else "dropbox-dash/faster-whisper-large-v3-turbo"
         self.model = WhisperModel(
             model_source,
             device=self.device,

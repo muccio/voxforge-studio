@@ -20,7 +20,7 @@
 | :--- | :--- | :--- |
 | `clearervoice` | Separazione parlanti + Silero VAD | `alibabasglab/MossFormer2_SS_16K` + `silero-vad` |
 | `resemble_enhance` | Denoise UNet + Flow Matching 44.1 kHz | `ResembleAI/resemble-enhance` |
-| `faster_whisper` | Trascrizione word-level + speaker align | `Systran/faster-whisper-large-v3-turbo` |
+| `faster_whisper` | Trascrizione word-level + speaker align | `dropbox-dash/faster-whisper-large-v3-turbo` |
 
 - Il cambio cartella è bloccato durante i download attivi. Usa **Annulla** per interrompere o **Elimina** per liberare spazio.
 

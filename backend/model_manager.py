@@ -30,7 +30,7 @@ MODEL_PACKS: List[dict] = [
         "id": "faster_whisper",
         "name": "Faster-Whisper Large-v3-Turbo",
         "stage": "transcribe",
-        "repo_id": "Systran/faster-whisper-large-v3-turbo",
+        "repo_id": "dropbox-dash/faster-whisper-large-v3-turbo",
         "extra_repo": None,
         "expected_mb": 1620.0,
     },
