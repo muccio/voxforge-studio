@@ -14,8 +14,17 @@ def _install_deepspeed_shim() -> None:
     if "deepspeed" in sys.modules:
         return
 
+    import importlib.machinery
+
     class _DummyModule(types.ModuleType):
+        def __init__(self, name: str):
+            super().__init__(name)
+            self.__path__ = []
+            self.__file__ = "<deepspeed-shim>"
+
         def __getattr__(self, name: str):
+            if name.startswith("__") and name.endswith("__"):
+                raise AttributeError(name)
             sub_name = f"{self.__name__}.{name}"
             mod = _DummyModule(sub_name)
             sys.modules[sub_name] = mod
@@ -24,9 +33,20 @@ def _install_deepspeed_shim() -> None:
         def __call__(self, *args, **kwargs):
             return None
 
-    root = _DummyModule("deepspeed")
-    root.__path__ = []
-    sys.modules["deepspeed"] = root
+    class _DeepspeedFinder:
+        def find_spec(self, fullname, path=None, target=None):
+            if fullname == "deepspeed" or fullname.startswith("deepspeed."):
+                return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
+            return None
+
+        def create_module(self, spec):
+            return _DummyModule(spec.name)
+
+        def exec_module(self, module):
+            pass
+
+    sys.meta_path.insert(0, _DeepspeedFinder())
+    sys.modules["deepspeed"] = _DummyModule("deepspeed")
 
 
 class EnhanceStage:
