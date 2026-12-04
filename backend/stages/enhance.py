@@ -1,4 +1,6 @@
 import gc
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -6,6 +8,25 @@ import soundfile as sf
 
 from audio_utils import process_in_chunks, resample_audio_array
 from config import apply_model_env, get_models_dir, resolve_stage_device
+
+
+def _install_deepspeed_shim() -> None:
+    if "deepspeed" in sys.modules:
+        return
+
+    class _DummyModule(types.ModuleType):
+        def __getattr__(self, name: str):
+            sub_name = f"{self.__name__}.{name}"
+            mod = _DummyModule(sub_name)
+            sys.modules[sub_name] = mod
+            return mod
+
+        def __call__(self, *args, **kwargs):
+            return None
+
+    root = _DummyModule("deepspeed")
+    root.__path__ = []
+    sys.modules["deepspeed"] = root
 
 
 class EnhanceStage:
@@ -23,6 +44,7 @@ class EnhanceStage:
         candidate_run = pack_dir / "enhancer_stage2"
         self.run_dir = candidate_run if candidate_run.exists() else None
 
+        _install_deepspeed_shim()
         from resemble_enhance.enhancer.inference import denoise, enhance
 
         self.denoise_fn = denoise
