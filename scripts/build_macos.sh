@@ -51,7 +51,7 @@ if [[ -d "$BACKEND_RES/voxforge-backend" ]]; then
   rm -rf "$BACKEND_RES"
   mv "$TMP_DIR" "$BACKEND_RES"
 fi
-chmod +x "$BACKEND_RES/voxforge-backend"
+chmod 755 "$BACKEND_RES/voxforge-backend"
 
 echo "==> Bundling ffmpeg and ffprobe..."
 FFMPEG_BIN="${FFMPEG_STATIC_PATH:-$(command -v ffmpeg || true)}"
@@ -62,7 +62,7 @@ if [[ -z "$FFMPEG_BIN" || -z "$FFPROBE_BIN" ]]; then
 fi
 cp -L "$FFMPEG_BIN" "$BIN_RES/ffmpeg"
 cp -L "$FFPROBE_BIN" "$BIN_RES/ffprobe"
-chmod +x "$BIN_RES/ffmpeg" "$BIN_RES/ffprobe"
+chmod 755 "$BIN_RES/ffmpeg" "$BIN_RES/ffprobe"
 
 echo "==> Building Tauri macOS .app and .dmg..."
 cd "$FRONTEND_DIR"
