@@ -99,19 +99,17 @@ class EnhanceStage:
         tau = max(0.1, min(1.0, float(temperature)))
         lambd = 0.1 + 0.8 * denoise_weight
 
-        def enhance_chunk(seg: np.ndarray, seg_sr: int) -> np.ndarray:
-            dwav = torch.from_numpy(seg.astype(np.float32))
+        def _run_model(dwav_t, seg_sr: int, dev: str):
             kwargs = {"run_dir": self.run_dir} if self.run_dir is not None else {}
-
-            denoised, new_sr = self.denoise_fn(dwav, seg_sr, self.device, **kwargs)
+            denoised, new_sr = self.denoise_fn(dwav_t, seg_sr, dev, **kwargs)
             if denoise_weight < 1.0:
-                denoised = dwav.to(denoised.device) * (1.0 - denoise_weight) + denoised * denoise_weight
+                denoised = dwav_t.to(denoised.device) * (1.0 - denoise_weight) + denoised * denoise_weight
 
             if enhance_pct > 1.0:
                 enhanced, out_sr = self.enhance_fn(
                     denoised,
                     new_sr,
-                    self.device,
+                    dev,
                     nfe=nfe,
                     solver="midpoint",
                     lambd=lambd,
@@ -120,6 +118,20 @@ class EnhanceStage:
                 )
             else:
                 enhanced, out_sr = denoised, new_sr
+            return enhanced, out_sr
+
+        def enhance_chunk(seg: np.ndarray, seg_sr: int) -> np.ndarray:
+            dwav = torch.from_numpy(seg.astype(np.float32))
+            try:
+                enhanced, out_sr = _run_model(dwav, seg_sr, self.device)
+            except RuntimeError as exc:
+                if self.device == "mps" and ("MPS" in str(exc) or "65536" in str(exc)):
+                    self.device = "cpu"
+                    if torch.backends.mps.is_available():
+                        torch.mps.empty_cache()
+                    enhanced, out_sr = _run_model(dwav, seg_sr, "cpu")
+                else:
+                    raise
 
             wet_np = enhanced.detach().cpu().numpy().astype(np.float32)
             if out_sr != seg_sr:
