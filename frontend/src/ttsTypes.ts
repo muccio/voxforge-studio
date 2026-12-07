@@ -78,6 +78,17 @@ export interface TtsJob {
   audio_url: string;
 }
 
+export interface ZonosControls {
+  speaker_cfg_scale: number;
+  speaking_rate: number;
+  loudness: number;
+  fmax: number;
+  top_p: number;
+  top_k: number;
+  repetition_penalty: number;
+  text_normalization: boolean;
+}
+
 export interface TtsGeneratePayload {
   model_id: string;
   text: string;
@@ -90,6 +101,7 @@ export interface TtsGeneratePayload {
   speed: number;
   temperature: number;
   seed: number | null;
+  zonos_controls?: ZonosControls;
 }
 
 export interface AudioStudioStem {

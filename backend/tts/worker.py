@@ -191,10 +191,34 @@ def _build_generate_kwargs(model: Any, req: dict) -> dict:
             _put(kwargs, "ref_text", ref_text)
     elif mode == "standard":
         voice_name = (req.get("voice") or "").strip()
+        if not voice_name and req.get("model_id") == "zonos3_mini" and lang == "it":
+            voice_name = "lorenzo"
         if voice_name and "voice" in params:
             kwargs["voice"] = voice_name
 
-    if req.get("speed") is not None:
+    # ZONOS3-Mini explicit acoustic & guidance controls
+    zonos = req.get("zonos_controls") or {}
+    has_explicit_conditions = False
+    if isinstance(zonos, dict) and zonos:
+        cond_vals: dict = {}
+        for ck in ("loudness", "fmax", "speaking_rate"):
+            if zonos.get(ck) is not None:
+                cond_vals[ck] = float(zonos[ck])
+        if cond_vals and "condition_values" in params:
+            kwargs["condition_values"] = cond_vals
+            has_explicit_conditions = True
+        if zonos.get("speaker_cfg_scale") is not None and "speaker_cfg_scale" in params:
+            kwargs["speaker_cfg_scale"] = float(zonos["speaker_cfg_scale"])
+        if zonos.get("top_p") is not None and "top_p" in params:
+            kwargs["top_p"] = float(zonos["top_p"])
+        if zonos.get("top_k") is not None and "top_k" in params:
+            kwargs["top_k"] = int(zonos["top_k"])
+        if zonos.get("repetition_penalty") is not None and "repetition_penalty" in params:
+            kwargs["repetition_penalty"] = float(zonos["repetition_penalty"])
+        if zonos.get("text_normalization") is not None and "text_normalization" in params:
+            kwargs["text_normalization"] = bool(zonos["text_normalization"])
+
+    if req.get("speed") is not None and not has_explicit_conditions:
         _put(kwargs, "speed", float(req["speed"]))
     if req.get("temperature") is not None:
         _put(kwargs, "temperature", float(req["temperature"]))

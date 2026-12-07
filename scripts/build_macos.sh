@@ -19,9 +19,11 @@ if [[ ! -x "$VENV_PY" ]]; then
   exit 1
 fi
 
+PYINSTALLER_WORK="${VOXFORGE_PYINSTALLER_WORK:-/tmp/voxforge-pyinstaller-build}"
+
 echo "==> Cleaning previous bundle resources..."
-rm -rf "$BACKEND_RES" "$BIN_RES" "$BACKEND_DIR/build" "$BACKEND_DIR/dist"
-mkdir -p "$BACKEND_RES" "$BIN_RES"
+rm -rf "$BACKEND_RES" "$BIN_RES" "$PYINSTALLER_WORK"
+mkdir -p "$BACKEND_RES" "$BIN_RES" "$PYINSTALLER_WORK"
 
 echo "==> Building standalone PyInstaller --onedir backend..."
 cd "$BACKEND_DIR"
@@ -31,8 +33,8 @@ cd "$BACKEND_DIR"
   --onedir \
   --name voxforge-backend \
   --distpath "$BACKEND_RES" \
-  --workpath "$BACKEND_DIR/build" \
-  --specpath "$BACKEND_DIR/build" \
+  --workpath "$PYINSTALLER_WORK/work" \
+  --specpath "$PYINSTALLER_WORK/spec" \
   --collect-all clearvoice \
   --collect-all faster_whisper \
   --collect-all ctranslate2 \
@@ -89,7 +91,7 @@ fi
 "$TAURI_BIN" build --target aarch64-apple-darwin || "$TAURI_BIN" build
 
 echo "==> Cleaning intermediate PyInstaller work directories..."
-rm -rf "$BACKEND_DIR/build" "$BACKEND_DIR/dist"
+rm -rf "$PYINSTALLER_WORK"
 
 if [[ "${1:-}" == "--clean-deps" ]]; then
   DMG_OUT="$(find "$FRONTEND_DIR/src-tauri/target" -name "*.dmg" -type f 2>/dev/null | head -n 1 || true)"

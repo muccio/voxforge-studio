@@ -545,6 +545,7 @@ class TtsManager:
             "speed": float(params.get("speed") or 1.0),
             "temperature": float(params.get("temperature") or 0.7),
             "seed": params.get("seed"),
+            "zonos_controls": params.get("zonos_controls") or None,
             "sample_rate": preset["sample_rate"],
             "duration": 0.0,
             "audio_path": str(out_wav),
@@ -597,6 +598,7 @@ class TtsManager:
                     "speed": job["speed"],
                     "temperature": job["temperature"],
                     "seed": job["seed"],
+                    "zonos_controls": job.get("zonos_controls") or None,
                 }
 
                 def _on_progress(ev: dict) -> None:

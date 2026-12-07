@@ -23,7 +23,48 @@ import {
   X,
 } from "lucide-react";
 import { ttsApi } from "../ttsApi";
-import { AudioStudioStem, TtsJob, TtsMode, TtsModelInfo, TtsStatus } from "../ttsTypes";
+import { AudioStudioStem, TtsJob, TtsMode, TtsModelInfo, TtsStatus, ZonosControls } from "../ttsTypes";
+
+const ZONOS_VOICE_LABELS: Record<string, string> = {
+  lorenzo: "🇮🇹 Lorenzo (Italiano M)",
+  ginevra: "🇮🇹 Ginevra (Italiano F)",
+  gaspard: "🇫🇷 Gaspard (Français)",
+  liesel: "🇩🇪 Liesel (Deutsch)",
+  wolfgang: "🇩🇪 Wolfgang (Deutsch)",
+  leonor: "🇪🇸 Leonor (Español)",
+  rodrigo: "🇪🇸 Rodrigo (Español)",
+  ximena: "🇪🇸 Ximena (Español)",
+  thiago: "🇧🇷 Thiago (Português)",
+  jett: "🇺🇸 Jett (English)",
+  cillian: "🇬🇧 Cillian (English)",
+  imogen: "🇬🇧 Imogen (English)",
+  morgana: "🇬🇧 Morgana (English)",
+  rupert: "🇬🇧 Rupert (English)",
+  savannah: "🇺🇸 Savannah (English)",
+  thaddeus: "🇺🇸 Thaddeus (English)",
+  willow: "🇺🇸 Willow (English)",
+  wyatt: "🇺🇸 Wyatt (English)",
+  haoran: "🇨🇳 Haoran (中文)",
+  meilin: "🇨🇳 Meilin (中文)",
+  sakura: "🇯🇵 Sakura (日本語)",
+  minjun: "🇰🇷 Minjun (한국어)",
+  seoyeon: "🇰🇷 Seoyeon (한국어)",
+  ananya: "🇮🇳 Ananya (Hindi/EN)",
+  arjun: "🇮🇳 Arjun (Hindi/EN)",
+  chaitanya: "🇮🇳 Chaitanya (Hindi/EN)",
+  sravya: "🇮🇳 Sravya (Hindi/EN)",
+};
+
+const DEFAULT_ZONOS: ZonosControls = {
+  speaker_cfg_scale: 1.0,
+  speaking_rate: 15.2,
+  loudness: -20.0,
+  fmax: 20000,
+  top_p: 0.69,
+  top_k: 80,
+  repetition_penalty: 2.4,
+  text_normalization: false,
+};
 
 interface TtsStudioProps {
   onSendToAudioStudio: (audioPath: string) => void;
@@ -88,6 +129,7 @@ export const TtsStudio: React.FC<TtsStudioProps> = ({
   const [temperature, setTemperature] = useState<number>(0.7);
   const [fixedSeed, setFixedSeed] = useState<boolean>(false);
   const [seed, setSeed] = useState<number>(42);
+  const [zonos, setZonos] = useState<ZonosControls>(DEFAULT_ZONOS);
 
   const [generatingJobId, setGeneratingJobId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -165,13 +207,16 @@ export const TtsStudio: React.FC<TtsStudioProps> = ({
     return () => clearInterval(t);
   }, [generatingJobId]);
 
-  // Ensure mode stays valid when switching models
+  // Ensure mode stays valid when switching models; default Italian ZONOS3 voice to Lorenzo
   useEffect(() => {
     if (!selectedModel) return;
     if (mode === "voice_design" && !selectedModel.supports_voice_design) {
       setMode("standard");
     } else if (mode === "clone" && !selectedModel.supports_cloning) {
       setMode("standard");
+    }
+    if (selectedModel.id === "zonos3_mini" && !selectedVoice && language === "it") {
+      setSelectedVoice("lorenzo");
     }
   }, [selectedModelId, models.length]);
 
@@ -336,6 +381,7 @@ export const TtsStudio: React.FC<TtsStudioProps> = ({
         speed,
         temperature,
         seed: fixedSeed ? seed : null,
+        zonos_controls: selectedModel.id === "zonos3_mini" ? zonos : undefined,
       });
       setActiveJob(job);
       setGeneratingJobId(job.job_id);
@@ -792,26 +838,153 @@ export const TtsStudio: React.FC<TtsStudioProps> = ({
                 {(selectedModel?.voices || []).length > 0 ? (
                   <div className="flex flex-col gap-1">
                     <label className="text-[11px] text-slate-400">
-                      Voce integrata ({selectedModel?.voices?.length} disponibili)
+                      Cast Voci ({selectedModel?.voices?.length} integrate)
                     </label>
                     <select
                       value={selectedVoice}
                       onChange={(e) => setSelectedVoice(e.target.value)}
                       className="bg-[#0e1014] border border-[#242936] rounded-md px-2 py-1.5 text-xs text-slate-100"
                     >
-                      <option value="">Predefinita (Default)</option>
-                      {(selectedModel?.voices || []).map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
+                      <option value="none">🌐 Nessuna voce (accento nativo libero)</option>
+                      {["lorenzo", "ginevra"]
+                        .filter((v) => (selectedModel?.voices || []).includes(v))
+                        .map((v) => (
+                          <option key={v} value={v}>
+                            {ZONOS_VOICE_LABELS[v] || v}
+                          </option>
+                        ))}
+                      {(selectedModel?.voices || [])
+                        .filter((v) => v !== "lorenzo" && v !== "ginevra")
+                        .map((v) => (
+                          <option key={v} value={v}>
+                            {ZONOS_VOICE_LABELS[v] || v}
+                          </option>
+                        ))}
                     </select>
+                    {selectedModel?.id === "zonos3_mini" && language === "it" && selectedVoice && !["lorenzo", "ginevra", "none"].includes(selectedVoice) && (
+                      <div className="p-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] text-amber-200">
+                        Tip: per italiano naturale usa <b>Lorenzo</b>, <b>Ginevra</b>, <b>Nessuna voce</b> oppure abbassa <b>Speaker Guidance</b>.
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-400 leading-relaxed">
                     Usa la voce predefinita del modello selezionato. Ottimale per test rapidi e lettura neutra.
                   </p>
                 )}
+              </div>
+            )}
+
+            {selectedModel?.id === "zonos3_mini" && (
+              <div className="mt-1 pt-2 border-t border-[#242936] flex flex-col gap-2 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-300 uppercase tracking-wider text-[10px]">
+                    Controlli ZONOS3-Mini
+                  </span>
+                  <button
+                    onClick={() => setZonos(DEFAULT_ZONOS)}
+                    className="text-[10px] text-[#3b82f6] hover:underline"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Speaker Guidance (CFG)</span>
+                    <span className="font-mono text-slate-200">{zonos.speaker_cfg_scale.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={2.5}
+                    step={0.05}
+                    value={zonos.speaker_cfg_scale}
+                    onChange={(e) => setZonos({ ...zonos, speaker_cfg_scale: parseFloat(e.target.value) })}
+                    className="accent-[#10b981]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Speaking Rate</span>
+                    <span className="font-mono text-slate-200">{zonos.speaking_rate.toFixed(1)} b/s</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={6.5}
+                    max={28.0}
+                    step={0.5}
+                    value={zonos.speaking_rate}
+                    onChange={(e) => setZonos({ ...zonos, speaking_rate: parseFloat(e.target.value) })}
+                    className="accent-[#3b82f6]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Loudness</span>
+                    <span className="font-mono text-slate-200">{zonos.loudness.toFixed(0)} LUFS</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-30}
+                    max={-14}
+                    step={1}
+                    value={zonos.loudness}
+                    onChange={(e) => setZonos({ ...zonos, loudness: parseFloat(e.target.value) })}
+                    className="accent-[#3b82f6]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Bandwidth (Fmax)</span>
+                    <span className="font-mono text-slate-200">{(zonos.fmax / 1000).toFixed(1)} kHz</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8000}
+                    max={22050}
+                    step={500}
+                    value={zonos.fmax}
+                    onChange={(e) => setZonos({ ...zonos, fmax: parseInt(e.target.value, 10) })}
+                    className="accent-[#3b82f6]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex justify-between text-slate-400">
+                      <span>Top-P</span>
+                      <span className="font-mono text-slate-200">{zonos.top_p.toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1.0}
+                      step={0.02}
+                      value={zonos.top_p}
+                      onChange={(e) => setZonos({ ...zonos, top_p: parseFloat(e.target.value) })}
+                      className="accent-[#3b82f6]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex justify-between text-slate-400">
+                      <span>Rep. Pen.</span>
+                      <span className="font-mono text-slate-200">{zonos.repetition_penalty.toFixed(1)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1.0}
+                      max={4.0}
+                      step={0.1}
+                      value={zonos.repetition_penalty}
+                      onChange={(e) => setZonos({ ...zonos, repetition_penalty: parseFloat(e.target.value) })}
+                      className="accent-[#3b82f6]"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 

@@ -26,6 +26,7 @@ class TtsGenerateRequest(BaseModel):
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     temperature: float = Field(default=0.7, ge=0.05, le=1.5)
     seed: Optional[int] = None
+    zonos_controls: Optional[dict] = None
 
 
 class TtsExportRequest(BaseModel):
