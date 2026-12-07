@@ -46,10 +46,10 @@ MODEL_PACKS: List[dict] = [
             "gguf/zac-keep2.gguf",
             "gguf/spk-encoder.gguf",
             "gguf/steer.gguf",
-            "gguf/accents.gguf",
+            "gguf/edit/accents.gguf",
         ],
         "steering_file": "gguf/steer.gguf",
-        "accents_file": "gguf/accents.gguf",
+        "accents_file": "gguf/edit/accents.gguf",
     },
 ]
 

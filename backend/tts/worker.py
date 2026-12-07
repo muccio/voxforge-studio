@@ -9,11 +9,13 @@ and final {"ok": true/false, ...} frames.
 import gc
 import inspect
 import json
+import struct
 import sys
 import time
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import soundfile as sf
@@ -25,6 +27,188 @@ sys.stdout = sys.stderr
 _loaded_model: Any = None
 _loaded_model_id: Optional[str] = None
 _loaded_model_path: Optional[str] = None
+_steer_cache: Dict[str, Dict[str, Tuple[str, int, np.ndarray]]] = {}
+
+_STEER_KEY_ALIASES = {
+    "texture.bright": "texture.shrill",
+    "texture.authority": "texture.authoritative",
+    "happy": "emotions.happy",
+    "sad": "emotions.sad",
+    "angry": "emotions.angry",
+    "calm": "emotions.serene",
+    "scared": "emotions.scared",
+    "confused": "emotions.confused",
+}
+
+
+def _load_steer_gguf(steer_path: Path) -> Dict[str, Tuple[str, int, np.ndarray]]:
+    """Parse ZONOS3 steer.gguf into {direction_id: (space, source_idx, float32_vec)}."""
+    key = str(steer_path)
+    if key in _steer_cache:
+        return _steer_cache[key]
+    if not steer_path.is_file():
+        return {}
+    data = steer_path.read_bytes()
+    if data[:4] != b"GGUF":
+        return {}
+
+    off = 4
+    _, n_tensors, n_kv = struct.unpack_from("<IQQ", data, off)
+    off += 20
+
+    def _rstr(o: int) -> Tuple[str, int]:
+        n = struct.unpack_from("<Q", data, o)[0]
+        o += 8
+        return data[o : o + n].decode("utf-8", "replace"), o + n
+
+    def _rval(o: int, vt: int) -> Tuple[Any, int]:
+        if vt == 8:
+            return _rstr(o)
+        if vt == 4:
+            return struct.unpack_from("<I", data, o)[0], o + 4
+        if vt == 5:
+            return struct.unpack_from("<i", data, o)[0], o + 4
+        if vt == 6:
+            return struct.unpack_from("<f", data, o)[0], o + 4
+        if vt == 7:
+            return bool(data[o]), o + 1
+        if vt == 10:
+            return struct.unpack_from("<Q", data, o)[0], o + 8
+        if vt == 9:
+            et, cnt = struct.unpack_from("<IQ", data, o)
+            o += 12
+            arr = []
+            for _ in range(cnt):
+                v, o = _rval(o, et)
+                arr.append(v)
+            return arr, o
+        raise ValueError(f"Unsupported GGUF vtype {vt}")
+
+    kvs: Dict[str, Any] = {}
+    for _ in range(n_kv):
+        k, off = _rstr(off)
+        vt = struct.unpack_from("<I", data, off)[0]
+        off += 4
+        v, off = _rval(off, vt)
+        kvs[k] = v
+
+    tensors_meta = []
+    for _ in range(n_tensors):
+        tname, off = _rstr(off)
+        nd = struct.unpack_from("<I", data, off)[0]
+        off += 4
+        dims = struct.unpack_from(f"<{nd}Q", data, off)
+        off += 8 * nd
+        ttype, toff = struct.unpack_from("<IQ", data, off)
+        off += 12
+        tensors_meta.append((tname, dims, ttype, toff))
+
+    align = int(kvs.get("general.alignment", 32))
+    data_start = ((off + align - 1) // align) * align
+
+    dir_ids = kvs.get("zonos3_steer.direction.ids") or []
+    set_names = kvs.get("zonos3_steer.set.names") or []
+    set_spaces = kvs.get("zonos3_steer.set.spaces") or []
+    set_sources = kvs.get("zonos3_steer.set.sources") or []
+    set_map = {
+        sname: (set_spaces[i], int(set_sources[i]))
+        for i, sname in enumerate(set_names)
+        if i < len(set_spaces) and i < len(set_sources)
+    }
+
+    t_by_name = {t[0]: t for t in tensors_meta}
+    out: Dict[str, Tuple[str, int, np.ndarray]] = {}
+    for idx, did in enumerate(dir_ids):
+        tinfo = t_by_name.get(f"steer.dir.{idx}")
+        if not tinfo:
+            continue
+        _, dims, ttype, toff = tinfo
+        if ttype != 0 or len(dims) != 1:
+            continue
+        dim = int(dims[0])
+        vec = np.frombuffer(data, dtype=np.float32, count=dim, offset=data_start + toff).copy()
+        prefix = did.split(".", 1)[0]
+        space, source = set_map.get(prefix, ("raw" if dim == 192 else "attnres_source", -1 if dim == 192 else 19))
+        out[did] = (space, source, vec)
+
+    _steer_cache[key] = out
+    return out
+
+
+def _find_zonos_steer_gguf(model_path: str) -> Optional[Path]:
+    mp = Path(model_path)
+    candidates = [
+        mp / "gguf" / "steer.gguf",
+        mp / "steer.gguf",
+        mp.parent.parent / "zonos3_mini" / "gguf" / "steer.gguf",
+        mp.parent / "zonos3_mini" / "gguf" / "steer.gguf",
+    ]
+    for c in candidates:
+        if c.is_file() and c.stat().st_size > 1024:
+            return c
+    return None
+
+
+@contextmanager
+def _zonos_hidden_steering_hook(
+    model: Any,
+    layer_deltas: Dict[int, np.ndarray],
+    onset_sec: float = 4.0,
+    ramp_sec: float = 1.0,
+    hold: float = 0.35,
+):
+    """Inject 1024-d hidden-state steering vectors at target attention layers (e.g. L9) during generation."""
+    backbone = getattr(model, "_backbone", None)
+    if not layer_deltas or backbone is None:
+        yield
+        return
+
+    import mlx.core as mx
+
+    mx_deltas = {layer: mx.array(vec, dtype=mx.float32) for layer, vec in layer_deltas.items()}
+    orig_gdn = backbone._gdn
+    orig_attn = backbone._global_attention
+    step_counter = {"frames": 0}
+
+    def _gain() -> float:
+        # ZONOS3 runs at 15 Hz frame rate
+        t = step_counter["frames"] / 15.0
+        if onset_sec <= 0.0:
+            return float(hold)
+        if t <= onset_sec:
+            return 1.0
+        if ramp_sec <= 0.0 or t >= onset_sec + ramp_sec:
+            return float(hold)
+        frac = (t - onset_sec) / ramp_sec
+        return 1.0 + (float(hold) - 1.0) * frac
+
+    def _wrapped_gdn(x, layer: int, state):
+        out = orig_gdn(x, layer, state)
+        if layer in mx_deltas:
+            if x.shape[0] == 1:
+                step_counter["frames"] += 1
+            g = _gain()
+            if abs(g) > 1e-6:
+                out = out + mx_deltas[layer][None, :] * g
+        return out
+
+    def _wrapped_attn(x, layer: int, state):
+        out = orig_attn(x, layer, state)
+        if layer in mx_deltas:
+            if x.shape[0] == 1:
+                step_counter["frames"] += 1
+            g = _gain()
+            if abs(g) > 1e-6:
+                out = out + mx_deltas[layer][None, :] * g
+        return out
+
+    backbone._gdn = _wrapped_gdn
+    backbone._global_attention = _wrapped_attn
+    try:
+        yield
+    finally:
+        backbone._gdn = orig_gdn
+        backbone._global_attention = orig_attn
 
 
 def _send(payload: dict) -> bool:
@@ -275,27 +459,75 @@ def _handle_generate(req: dict) -> dict:
     model_sr = int(getattr(model, "sample_rate", None) or default_sr)
     kwargs = _build_generate_kwargs(model, req)
 
+    # Apply ZONOS3 steer.gguf vectors natively in-process (192-d speaker embedding + 1024-d L9 hidden state)
+    layer_deltas: Dict[int, np.ndarray] = {}
+    zc = req.get("zonos_controls") or {}
+    if model_id == "zonos3_mini" and isinstance(zc, dict):
+        raw_ctrl = zc.get("controls") or {}
+        speaker_mode = zc.get("speaker_mode", "embedding")
+        cfg_scale = float(zc.get("controls_cfg_scale", 1.0))
+        steer_file = _find_zonos_steer_gguf(model_path)
+        if raw_ctrl and steer_file:
+            steer_vecs = _load_steer_gguf(steer_file)
+            emb_delta = np.zeros(192, dtype=np.float32)
+            emb_changed = False
+            for k, v in raw_ctrl.items():
+                if v is None or abs(float(v)) < 1e-6:
+                    continue
+                canonical = _STEER_KEY_ALIASES.get(k, k)
+                entry = steer_vecs.get(canonical)
+                if not entry:
+                    continue
+                space, source_idx, vec = entry
+                dose = float(v)
+                if space == "raw" and vec.shape[0] == 192:
+                    if speaker_mode == "embedding":
+                        emb_delta += vec * (dose * cfg_scale)
+                        emb_changed = True
+                elif space == "attnres_source" and vec.shape[0] == 1024:
+                    # source_idx = 2 * layer + 1 (e.g. 19 -> layer 9, 15 -> layer 7)
+                    target_layer = (source_idx - 1) // 2 if source_idx > 0 else 9
+                    if target_layer not in layer_deltas:
+                        layer_deltas[target_layer] = np.zeros(1024, dtype=np.float32)
+                    layer_deltas[target_layer] += vec * dose
+
+            if emb_changed and hasattr(model, "_embedding"):
+                base_emb = model._embedding(kwargs.get("voice"), kwargs.get("ref_audio"), None)
+                if base_emb is not None:
+                    base_np = np.asarray(base_emb, dtype=np.float32)
+                    steered_np = base_np + emb_delta
+                    kwargs["speaker_embedding"] = steered_np
+                    kwargs.pop("voice", None)
+                    kwargs.pop("ref_audio", None)
+
     _emit_progress("generating", 48.0, "Sintesi vocale su MLX Metal in corso...")
     chunks: list[np.ndarray] = []
     final_sr = model_sr
     total_samples = 0
 
-    out = model.generate(**kwargs)
-    if inspect.isgenerator(out) or (hasattr(out, "__iter__") and not isinstance(out, (np.ndarray, dict, tuple, bytes))):
-        for idx, item in enumerate(out, start=1):
-            arr, sr = _extract_audio_and_sr(item, final_sr)
+    with _zonos_hidden_steering_hook(
+        model,
+        layer_deltas,
+        onset_sec=float(zc.get("steer_onset_seconds", 4.0)) if isinstance(zc, dict) else 4.0,
+        ramp_sec=float(zc.get("steer_ramp_seconds", 1.0)) if isinstance(zc, dict) else 1.0,
+        hold=float(zc.get("steer_hold", 0.35)) if isinstance(zc, dict) else 0.35,
+    ):
+        out = model.generate(**kwargs)
+        if inspect.isgenerator(out) or (hasattr(out, "__iter__") and not isinstance(out, (np.ndarray, dict, tuple, bytes))):
+            for idx, item in enumerate(out, start=1):
+                arr, sr = _extract_audio_and_sr(item, final_sr)
+                if arr.size > 0:
+                    chunks.append(arr)
+                    final_sr = sr
+                    total_samples += int(arr.size)
+                    gen_sec = round(total_samples / float(final_sr), 1)
+                    pct = min(92.0, 50.0 + idx * 8.0)
+                    _emit_progress("generating", pct, f"Sintesi vocale in corso ({gen_sec}s generati)...")
+        else:
+            arr, sr = _extract_audio_and_sr(out, final_sr)
             if arr.size > 0:
                 chunks.append(arr)
                 final_sr = sr
-                total_samples += int(arr.size)
-                gen_sec = round(total_samples / float(final_sr), 1)
-                pct = min(92.0, 50.0 + idx * 8.0)
-                _emit_progress("generating", pct, f"Sintesi vocale in corso ({gen_sec}s generati)...")
-    else:
-        arr, sr = _extract_audio_and_sr(out, final_sr)
-        if arr.size > 0:
-            chunks.append(arr)
-            final_sr = sr
 
     if not chunks:
         raise RuntimeError("Il modello TTS non ha prodotto campioni audio.")
