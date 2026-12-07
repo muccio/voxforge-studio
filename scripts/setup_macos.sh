@@ -38,6 +38,13 @@ pip install --no-cache-dir --no-deps resemble-enhance==0.0.1
 echo "==> Installing PyInstaller..."
 pip install --no-cache-dir pyinstaller
 
+echo "==> Setting up isolated TTS Studio virtual environment in backend/.venv-tts (mlx-audio)..."
+if [[ ! -x "$BACKEND_DIR/.venv-tts/bin/python" ]]; then
+  "$PYTHON_BIN" -m venv "$BACKEND_DIR/.venv-tts"
+fi
+"$BACKEND_DIR/.venv-tts/bin/python" -m pip install --no-cache-dir --upgrade pip wheel setuptools
+"$BACKEND_DIR/.venv-tts/bin/python" -m pip install --no-cache-dir mlx-audio soundfile
+
 echo "==> Installing Frontend dependencies..."
 cd "$FRONTEND_DIR"
 npm install

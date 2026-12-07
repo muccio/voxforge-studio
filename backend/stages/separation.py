@@ -1,4 +1,5 @@
 import gc
+import os
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -19,14 +20,38 @@ class SeparationStage:
     def load(self) -> None:
         models_dir = apply_model_env(get_models_dir())
         pack_dir = models_dir / "clearervoice"
+        pack_dir.mkdir(parents=True, exist_ok=True)
         self.device, _ = resolve_stage_device("separate")
 
         from clearvoice import ClearVoice
 
-        self.clearvoice_model = ClearVoice(
-            task="speech_separation",
-            model_names=["MossFormer2_SS_16K"],
-        )
+        # ClearVoice hardcodes relative checkpoint_dir ("checkpoints/MossFormer2_SS_16K").
+        # Switch cwd to the writable pack_dir so it never writes to "/" in a macOS .app bundle
+        # and reuses any checkpoint files already downloaded in pack_dir.
+        ckpt_dir = pack_dir / "checkpoints" / "MossFormer2_SS_16K"
+        ckpt_dir.mkdir(parents=True, exist_ok=True)
+        if (pack_dir / "last_best_checkpoint").is_file() and (pack_dir / "last_best_checkpoint.pt").is_file():
+            for fname in ("last_best_checkpoint", "last_best_checkpoint.pt"):
+                src = pack_dir / fname
+                dst = ckpt_dir / fname
+                if not dst.exists():
+                    try:
+                        dst.symlink_to(src)
+                    except OSError:
+                        pass
+
+        prev_cwd = os.getcwd()
+        try:
+            os.chdir(str(pack_dir))
+            self.clearvoice_model = ClearVoice(
+                task="speech_separation",
+                model_names=["MossFormer2_SS_16K"],
+            )
+        finally:
+            try:
+                os.chdir(prev_cwd)
+            except OSError:
+                pass
 
         # Load Silero VAD from local cache/hub
         try:

@@ -5,8 +5,9 @@ import { FileAudio, Loader2 } from "lucide-react";
 import { api } from "./api";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { ModelManagerModal } from "./components/ModelManagerModal";
-import { TopBar } from "./components/TopBar";
+import { StudioTab, TopBar } from "./components/TopBar";
 import { TranscriptEditor } from "./components/TranscriptEditor";
+import { TtsStudio } from "./components/TtsStudio";
 import { WaveformStage } from "./components/WaveformStage";
 import {
   EdlCut,
@@ -21,6 +22,7 @@ import {
 } from "./types";
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<StudioTab>("audio");
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [dirSettings, setDirSettings] = useState<ModelsDirSettings | null>(null);
@@ -270,6 +272,8 @@ export default function App() {
       />
 
       <TopBar
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
         health={health}
         stages={params.stages}
         onToggleStage={(key) =>
@@ -286,7 +290,7 @@ export default function App() {
         isProcessing={isProcessing}
       />
 
-      {isProcessing && progressInfo && (
+      {activeTab === "audio" && isProcessing && progressInfo && (
         <div className="px-4 py-2 bg-[#161920] border-b border-[#242936] flex items-center gap-4 text-xs">
           <span className="text-[#10b981] font-medium uppercase">{progressInfo.stage}</span>
           <div className="flex-1 h-1.5 bg-[#0e1014] rounded-full overflow-hidden">
@@ -300,7 +304,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 min-h-0 p-3 flex gap-3">
+      <main className={`flex-1 min-h-0 p-3 flex gap-3 ${activeTab === "audio" ? "" : "hidden"}`}>
         <div className="flex-1 min-w-0 flex flex-col gap-3">
           {!jobId ? (
             <div
@@ -355,6 +359,16 @@ export default function App() {
           isVideo={isVideo}
         />
       </main>
+
+      <div className={`flex-1 min-h-0 flex flex-col ${activeTab === "tts" ? "" : "hidden"}`}>
+        <TtsStudio
+          onSendToAudioStudio={async (audioPath) => {
+            await handleImportPath(audioPath);
+            setActiveTab("audio");
+          }}
+          onNotify={setToast}
+        />
+      </div>
 
       {toast && (
         <div className="h-7 shrink-0 bg-[#161920] border-t border-[#242936] px-4 flex items-center justify-between text-xs text-slate-300">

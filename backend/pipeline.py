@@ -9,6 +9,7 @@ import numpy as np
 import soundfile as sf
 
 from config import JOBS_DIR, get_hardware_telemetry
+from gpu_lock import gpu_lock, prepare_for_mps
 from schemas import ProcessRequest, ProcessResult, WordToken
 from stages import EnhanceStage, SeparationStage, TranscribeStage
 
@@ -124,27 +125,29 @@ class JobPipelineManager:
             # Stage 2: Resemble Enhance
             if req.stages.enhance:
                 self._emit(job_id, "enhance", 42.0, "Caricamento Resemble Enhance (UNet + Flow Matching)...")
-                enh = EnhanceStage()
-                try:
-                    enh.load()
-                    enhanced_stems: List[Path] = []
-                    for idx, stem in enumerate(stem_paths):
-                        pct = 50.0 + (idx / max(1, len(stem_paths))) * 20.0
-                        self._emit(job_id, "enhance", pct, f"Ottimizzazione studio traccia {idx + 1}/{len(stem_paths)}...")
-                        tmp_out = job_dir / f"_enh_{stem.name}"
-                        enh.process_file(
-                            stem,
-                            tmp_out,
-                            denoise_pct=req.denoise,
-                            enhance_pct=req.enhance,
-                            temperature=req.temperature,
-                            dry_wet_pct=req.dry_wet,
-                        )
-                        shutil.move(str(tmp_out), str(stem))
-                        enhanced_stems.append(stem)
-                    self._mix_stems(enhanced_stems, processed_wav)
-                finally:
-                    enh.unload()
+                with gpu_lock:
+                    prepare_for_mps()
+                    enh = EnhanceStage()
+                    try:
+                        enh.load()
+                        enhanced_stems: List[Path] = []
+                        for idx, stem in enumerate(stem_paths):
+                            pct = 50.0 + (idx / max(1, len(stem_paths))) * 20.0
+                            self._emit(job_id, "enhance", pct, f"Ottimizzazione studio traccia {idx + 1}/{len(stem_paths)}...")
+                            tmp_out = job_dir / f"_enh_{stem.name}"
+                            enh.process_file(
+                                stem,
+                                tmp_out,
+                                denoise_pct=req.denoise,
+                                enhance_pct=req.enhance,
+                                temperature=req.temperature,
+                                dry_wet_pct=req.dry_wet,
+                            )
+                            shutil.move(str(tmp_out), str(stem))
+                            enhanced_stems.append(stem)
+                        self._mix_stems(enhanced_stems, processed_wav)
+                    finally:
+                        enh.unload()
                 self._emit(job_id, "enhance", 75.0, "Studio Enhance completato e memoria liberata.")
             else:
                 self._mix_stems(stem_paths, processed_wav)

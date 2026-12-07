@@ -56,9 +56,23 @@ async def lifespan(_: FastAPI):
     model_manager.set_loop(loop)
     pipeline_manager.set_loop(loop)
     yield
+    try:
+        from tts.manager import tts_manager
+
+        tts_manager.shutdown()
+    except Exception:
+        pass
 
 
-app = FastAPI(title="VoxForge Studio Backend", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="VoxForge Studio Backend", version="0.1.1", lifespan=lifespan)
+
+try:
+    from routers.tts import router as tts_router
+
+    app.include_router(tts_router)
+except Exception:
+    # Keep Audio Studio fully operational even if TTS module cannot load
+    pass
 
 app.add_middleware(
     CORSMiddleware,

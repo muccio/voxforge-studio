@@ -1,6 +1,6 @@
 [package]
 name = "voxforge-studio"
-version = "0.1.0"
+version = "0.1.1"
 description = "VoxForge Studio - Standalone macOS AI Audio & Speech Restoration DAW"
 authors = ["VoxForge Studio"]
 edition = "2021"

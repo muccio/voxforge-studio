@@ -42,6 +42,7 @@ cd "$BACKEND_DIR"
   --hidden-import uvicorn.loops.auto \
   --hidden-import uvicorn.protocols.http.auto \
   --hidden-import uvicorn.lifespan.on \
+  --add-data "$BACKEND_DIR/tts/worker.py:tts" \
   "$BACKEND_DIR/entry.py"
 
 # Flatten --onedir output so binary lives at resources/backend/voxforge-backend

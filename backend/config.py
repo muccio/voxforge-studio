@@ -12,6 +12,7 @@ os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
 
 APP_SUPPORT_DIR = Path.home() / "Library" / "Application Support" / "VoxForgeStudio"
 JOBS_DIR = APP_SUPPORT_DIR / "jobs"
+TTS_JOBS_DIR = JOBS_DIR / "tts"
 CACHE_DIR = APP_SUPPORT_DIR / "cache"
 DEFAULT_MODELS_DIR = APP_SUPPORT_DIR / "models"
 SETTINGS_FILE = APP_SUPPORT_DIR / "settings.json"
@@ -20,6 +21,7 @@ SETTINGS_FILE = APP_SUPPORT_DIR / "settings.json"
 def ensure_app_dirs() -> None:
     APP_SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    TTS_JOBS_DIR.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -44,6 +46,19 @@ def get_models_dir() -> Path:
     path = Path(raw).expanduser() if raw else DEFAULT_MODELS_DIR
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def get_tts_models_dir(models_dir: Path | None = None) -> Path:
+    base = models_dir or get_models_dir()
+    tts_dir = base / "tts"
+    tts_dir.mkdir(parents=True, exist_ok=True)
+    return tts_dir
+
+
+def get_tts_repo_overrides() -> dict:
+    settings = _load_settings()
+    raw = settings.get("tts_repo_overrides")
+    return dict(raw) if isinstance(raw, dict) else {}
 
 
 def apply_model_env(models_dir: Path | None = None) -> Path:
