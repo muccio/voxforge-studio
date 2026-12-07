@@ -34,6 +34,23 @@ MODEL_PACKS: List[dict] = [
         "extra_repo": None,
         "expected_mb": 1620.0,
     },
+    {
+        "id": "zonos3_mini",
+        "name": "Zyphra ZONOS3-Mini (GGUF + Steering/Accents)",
+        "stage": "tts",
+        "repo_id": "Zyphra/ZONOS3-Mini",
+        "extra_repo": None,
+        "expected_mb": 1850.0,
+        "required_files": [
+            "gguf/backbone-ptq.gguf",
+            "gguf/zac-keep2.gguf",
+            "gguf/spk-encoder.gguf",
+            "gguf/steer.gguf",
+            "gguf/accents.gguf",
+        ],
+        "steering_file": "gguf/steer.gguf",
+        "accents_file": "gguf/accents.gguf",
+    },
 ]
 
 
@@ -69,8 +86,30 @@ class ModelManager:
                     pass
         return round(total / (1024 * 1024), 1)
 
+    def _inspect_pack_files(self, pack: dict, pdir: Path) -> tuple[list[str], bool, bool, bool]:
+        req_files = pack.get("required_files") or []
+        if not req_files:
+            return [], True, True, False
+        missing: list[str] = []
+        present_count = 0
+        for rel in req_files:
+            fp = pdir / rel
+            if fp.is_file() and fp.stat().st_size > 1024:
+                present_count += 1
+            else:
+                missing.append(rel)
+        steer_rel = pack.get("steering_file")
+        acc_rel = pack.get("accents_file")
+        steering_ready = True if not steer_rel else ((pdir / steer_rel).is_file() and (pdir / steer_rel).stat().st_size > 1024)
+        accents_ready = True if not acc_rel else ((pdir / acc_rel).is_file() and (pdir / acc_rel).stat().st_size > 1024)
+        return missing, steering_ready, accents_ready, present_count > 0
+
     def is_installed(self, model_id: str, models_dir: Optional[Path] = None) -> bool:
+        pack = next((p for p in MODEL_PACKS if p["id"] == model_id), None)
         pdir = self.pack_dir(model_id, models_dir)
+        if pack and pack.get("required_files"):
+            missing, _, _, _ = self._inspect_pack_files(pack, pdir)
+            return len(missing) == 0
         marker = pdir / ".installed"
         if marker.exists():
             return True
@@ -90,6 +129,7 @@ class ModelManager:
             for pack in MODEL_PACKS:
                 mid = pack["id"]
                 pdir = self.pack_dir(mid, base)
+                missing, steering_ready, accents_ready, _ = self._inspect_pack_files(pack, pdir)
                 installed = self.is_installed(mid, base)
                 size_mb = self._dir_size_mb(pdir) if pdir.exists() else pack["expected_mb"]
                 if size_mb == 0.0:
@@ -106,6 +146,9 @@ class ModelManager:
                         progress=100.0 if installed and not st["downloading"] else st["progress"],
                         error=st["error"],
                         path=str(pdir),
+                        missing_files=missing,
+                        steering_ready=steering_ready,
+                        accents_ready=accents_ready,
                     )
                 )
         return items
@@ -128,7 +171,7 @@ class ModelManager:
         finally:
             self._subscribers.discard(q)
 
-    def start_download(self, model_id: str) -> None:
+    def start_download(self, model_id: str, missing_only: bool = False) -> None:
         pack = next((p for p in MODEL_PACKS if p["id"] == model_id), None)
         if not pack:
             raise KeyError(f"Modello sconosciuto: {model_id}")
@@ -138,8 +181,11 @@ class ModelManager:
             self._states[model_id] = {"downloading": True, "progress": 1.0, "error": None}
             self._cancel_flags[model_id].clear()
         self._broadcast()
-        t = threading.Thread(target=self._download_worker, args=(pack,), daemon=True)
+        t = threading.Thread(target=self._download_worker, args=(pack, missing_only), daemon=True)
         t.start()
+
+    def start_download_missing(self, model_id: str) -> None:
+        self.start_download(model_id, missing_only=True)
 
     def cancel_download(self, model_id: str) -> None:
         if model_id not in self._cancel_flags:
@@ -163,15 +209,25 @@ class ModelManager:
             self._states[model_id] = {"downloading": False, "progress": 0.0, "error": None}
         self._broadcast()
 
-    def _download_worker(self, pack: dict) -> None:
+    def _download_worker(self, pack: dict, missing_only: bool = False) -> None:
         mid = pack["id"]
         cancel_ev = self._cancel_flags[mid]
         models_dir = apply_model_env(get_models_dir())
         target_dir = self.pack_dir(mid, models_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
         marker = target_dir / ".installed"
-        if marker.exists():
+        if marker.exists() and not missing_only:
             marker.unlink()
+
+        missing_files, _, _, _ = self._inspect_pack_files(pack, target_dir)
+        req_files = pack.get("required_files") or []
+        allow_patterns = missing_files if req_files else None
+        if req_files and not missing_files:
+            marker.write_text("ok", encoding="utf-8")
+            with self._lock:
+                self._states[mid] = {"downloading": False, "progress": 100.0, "error": None}
+            self._broadcast()
+            return
 
         stop_monitor = threading.Event()
         expected_bytes = max(pack["expected_mb"] * 1024 * 1024, 1.0)
@@ -195,12 +251,15 @@ class ModelManager:
             if cancel_ev.is_set():
                 raise InterruptedError("Download annullato")
 
-            snapshot_download(
+            dl_kwargs = dict(
                 repo_id=pack["repo_id"],
                 local_dir=str(target_dir),
                 local_dir_use_symlinks=False,
                 resume_download=True,
             )
+            if allow_patterns:
+                dl_kwargs["allow_patterns"] = allow_patterns
+            snapshot_download(**dl_kwargs)
 
             if cancel_ev.is_set():
                 raise InterruptedError("Download annullato")

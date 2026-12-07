@@ -9,9 +9,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from config import CACHE_DIR, TTS_JOBS_DIR, check_dir_writable
+from schemas import ZonosControlsPayload
 from tts.manager import tts_manager
+from tts.zonos_controls import get_zonos_controls_metadata
 
 router = APIRouter(prefix="/api/tts", tags=["tts"])
+zonos_router = APIRouter(prefix="/api/zonos", tags=["zonos"])
+
+
+@zonos_router.get("/controls")
+def zonos_get_controls() -> dict:
+    return get_zonos_controls_metadata()
 
 
 class TtsGenerateRequest(BaseModel):
@@ -26,7 +34,7 @@ class TtsGenerateRequest(BaseModel):
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     temperature: float = Field(default=0.7, ge=0.05, le=1.5)
     seed: Optional[int] = None
-    zonos_controls: Optional[dict] = None
+    zonos_controls: Optional[ZonosControlsPayload] = None
 
 
 class TtsExportRequest(BaseModel):

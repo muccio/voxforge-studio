@@ -21,6 +21,36 @@ class ModelInfo(BaseModel):
     progress: float = 0.0
     error: Optional[str] = None
     path: str
+    missing_files: list[str] = Field(default_factory=list)
+    steering_ready: bool = True
+    accents_ready: bool = True
+
+
+class ZonosControlSpan(BaseModel):
+    start_char: int
+    end_char: int
+    controls: dict[str, float] = Field(default_factory=dict)
+
+
+class ZonosControlsPayload(BaseModel):
+    speaker_mode: Literal["embedding", "raw"] = "embedding"
+    decoder: Literal["zac-keep2", "zac"] = "zac-keep2"
+    controls: dict[str, float] = Field(default_factory=dict)
+    control_spans: list[ZonosControlSpan] = Field(default_factory=list)
+    accent: Optional[str] = None
+    accent_strength: float = Field(default=1.0, ge=0.0, le=1.5)
+    steer_onset_seconds: float = Field(default=4.0, ge=0.0, le=15.0)
+    steer_ramp_seconds: float = Field(default=1.0, ge=0.0, le=5.0)
+    steer_hold: float = Field(default=0.35, ge=0.0, le=1.0)
+    controls_cfg_scale: float = Field(default=1.0, ge=0.0, le=3.0)
+    speaker_cfg_scale: float = Field(default=1.0, ge=0.0, le=2.5)
+    loudness: float = Field(default=-20.0, ge=-30.0, le=-14.0)
+    fmax: float = Field(default=20000.0, ge=8000.0, le=22050.0)
+    speaking_rate: float = Field(default=15.2, ge=6.5, le=29.0)
+    top_p: float = Field(default=0.69, ge=0.1, le=1.0)
+    top_k: int = Field(default=80, ge=1, le=200)
+    repetition_penalty: float = Field(default=2.4, ge=1.0, le=4.0)
+    text_normalization: bool = False
 
 
 class ModelsDirResponse(BaseModel):

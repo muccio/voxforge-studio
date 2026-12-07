@@ -141,13 +141,17 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-semibold text-white">{m.name}</span>
-                      {m.installed && (
+                      {m.installed ? (
                         <span className="inline-flex items-center gap-1 text-[11px] text-[#10b981]">
                           <CheckCircle2 className="w-3.5 h-3.5" /> Installato
                         </span>
-                      )}
+                      ) : (m.missing_files?.length ?? 0) > 0 && m.size_mb > 0 ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-300">
+                          Incompleto (mancano: {m.missing_files?.map((f) => f.split("/").pop()).join(", ")})
+                        </span>
+                      ) : null}
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono">
                       {m.size_mb} MB · Stage: {m.stage}
@@ -169,6 +173,21 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
                       >
                         <Trash2 className="w-3.5 h-3.5" /> Elimina
                       </button>
+                    ) : (m.missing_files?.length ?? 0) > 0 && m.size_mb > 0 ? (
+                      <>
+                        <button
+                          onClick={() => api.downloadMissingModel(m.id)}
+                          className="px-2.5 py-1 rounded text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 flex items-center gap-1"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Scarica mancanti
+                        </button>
+                        <button
+                          onClick={() => api.deleteModel(m.id)}
+                          className="px-2.5 py-1 rounded text-xs font-medium bg-[#161920] hover:bg-rose-950/50 border border-[#242936] text-slate-300 hover:text-rose-300 flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Elimina
+                        </button>
+                      </>
                     ) : (
                       <button
                         onClick={() => api.downloadModel(m.id)}

@@ -5,6 +5,7 @@ import {
   TtsJob,
   TtsModelInfo,
   TtsStatus,
+  ZonosControlsMeta,
 } from "./ttsTypes";
 
 async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -18,6 +19,7 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const ttsApi = {
   status: () => reqJson<TtsStatus>("/api/tts/status"),
+  zonosControls: () => reqJson<ZonosControlsMeta>("/api/zonos/controls"),
   listModels: () => reqJson<TtsModelInfo[]>("/api/tts/models"),
   downloadModel: (id: string) =>
     reqJson<{ status: string }>(`/api/tts/models/${id}/download`, { method: "POST" }),

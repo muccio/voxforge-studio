@@ -37,6 +37,9 @@ export const api = {
   downloadModel: (id: string) =>
     reqJson<{ status: string }>(`/api/models/${id}/download`, { method: "POST" }),
 
+  downloadMissingModel: (id: string) =>
+    reqJson<{ status: string }>(`/api/models/${id}/download-missing`, { method: "POST" }),
+
   cancelModel: (id: string) =>
     reqJson<{ status: string }>(`/api/models/${id}/cancel`, { method: "POST" }),
 

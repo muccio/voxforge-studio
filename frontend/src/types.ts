@@ -17,6 +17,9 @@ export interface ModelInfo {
   progress: number;
   error?: string | null;
   path: string;
+  missing_files?: string[];
+  steering_ready?: boolean;
+  accents_ready?: boolean;
 }
 
 export interface ModelsDirSettings {

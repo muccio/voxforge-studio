@@ -78,7 +78,57 @@ export interface TtsJob {
   audio_url: string;
 }
 
+export interface ZonosControlDef {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  default: number;
+}
+
+export interface ZonosControlGroup {
+  id: string;
+  title: string;
+  section: "cast" | "emotions";
+  embedding_only: boolean;
+  controls: ZonosControlDef[];
+}
+
+export interface ZonosAccentOption {
+  id: string;
+  label: string;
+}
+
+export interface ZonosControlsMeta {
+  ready: boolean;
+  steering_ready: boolean;
+  accents_ready: boolean;
+  missing_files: string[];
+  models_dir: string;
+  server_url: string | null;
+  source: string;
+  groups: ZonosControlGroup[];
+  accents: ZonosAccentOption[];
+}
+
+export interface ZonosControlSpan {
+  start_char: number;
+  end_char: number;
+  controls: Record<string, number>;
+}
+
 export interface ZonosControls {
+  speaker_mode: "embedding" | "raw";
+  decoder: "zac-keep2" | "zac";
+  controls: Record<string, number>;
+  control_spans: ZonosControlSpan[];
+  accent: string | null;
+  accent_strength: number;
+  steer_onset_seconds: number;
+  steer_ramp_seconds: number;
+  steer_hold: number;
+  controls_cfg_scale: number;
   speaker_cfg_scale: number;
   speaking_rate: number;
   loudness: number;

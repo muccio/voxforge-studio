@@ -196,10 +196,11 @@ def _build_generate_kwargs(model: Any, req: dict) -> dict:
         if voice_name and "voice" in params:
             kwargs["voice"] = voice_name
 
-    # ZONOS3-Mini explicit acoustic & guidance controls
+    # ZONOS3-Mini explicit acoustic, guidance & v2 steering controls
     zonos = req.get("zonos_controls") or {}
     has_explicit_conditions = False
     if isinstance(zonos, dict) and zonos:
+        speaker_mode = zonos.get("speaker_mode", "embedding")
         cond_vals: dict = {}
         for ck in ("loudness", "fmax", "speaking_rate"):
             if zonos.get(ck) is not None:
@@ -207,16 +208,39 @@ def _build_generate_kwargs(model: Any, req: dict) -> dict:
         if cond_vals and "condition_values" in params:
             kwargs["condition_values"] = cond_vals
             has_explicit_conditions = True
-        if zonos.get("speaker_cfg_scale") is not None and "speaker_cfg_scale" in params:
-            kwargs["speaker_cfg_scale"] = float(zonos["speaker_cfg_scale"])
-        if zonos.get("top_p") is not None and "top_p" in params:
-            kwargs["top_p"] = float(zonos["top_p"])
+        for k_float in (
+            "speaker_cfg_scale",
+            "top_p",
+            "repetition_penalty",
+            "accent_strength",
+            "steer_onset_seconds",
+            "steer_ramp_seconds",
+            "steer_hold",
+        ):
+            if zonos.get(k_float) is not None and k_float in params:
+                kwargs[k_float] = float(zonos[k_float])
+        if speaker_mode == "embedding" and zonos.get("controls_cfg_scale") is not None and "controls_cfg_scale" in params:
+            kwargs["controls_cfg_scale"] = float(zonos["controls_cfg_scale"])
         if zonos.get("top_k") is not None and "top_k" in params:
             kwargs["top_k"] = int(zonos["top_k"])
-        if zonos.get("repetition_penalty") is not None and "repetition_penalty" in params:
-            kwargs["repetition_penalty"] = float(zonos["repetition_penalty"])
         if zonos.get("text_normalization") is not None and "text_normalization" in params:
             kwargs["text_normalization"] = bool(zonos["text_normalization"])
+        if zonos.get("decoder") and "decoder" in params:
+            kwargs["decoder"] = zonos["decoder"]
+        if zonos.get("accent") and "accent" in params:
+            kwargs["accent"] = zonos["accent"]
+        raw_controls = zonos.get("controls")
+        if isinstance(raw_controls, dict) and "controls" in params:
+            emb_pref = ("identity.", "pitch.", "texture.", "room.", "accents_en.", "accents_l1.")
+            filtered = {
+                ck: float(cv)
+                for ck, cv in raw_controls.items()
+                if cv is not None and abs(float(cv)) > 1e-6 and not (speaker_mode == "raw" and any(ck.startswith(p) for p in emb_pref))
+            }
+            if filtered:
+                kwargs["controls"] = filtered
+        if zonos.get("control_spans") and "control_spans" in params:
+            kwargs["control_spans"] = zonos["control_spans"]
 
     if req.get("speed") is not None and not has_explicit_conditions:
         _put(kwargs, "speed", float(req["speed"]))

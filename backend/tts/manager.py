@@ -609,7 +609,13 @@ class TtsManager:
                             message=str(ev.get("message") or "Elaborazione..."),
                         )
 
-                res = self._send_worker_cmd(req, on_progress=_on_progress)
+                res = None
+                if model_id == "zonos3_mini":
+                    from tts.zonos_controls import call_zonos_v2_generate
+
+                    res = call_zonos_v2_generate(job, Path(job["audio_path"]))
+                if res is None:
+                    res = self._send_worker_cmd(req, on_progress=_on_progress)
                 self._loading_model_id = None
                 if cancel_ev.is_set():
                     update(status="cancelled", progress=0.0, message="Generazione annullata")

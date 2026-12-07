@@ -67,9 +67,10 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="VoxForge Studio Backend", version="0.1.1", lifespan=lifespan)
 
 try:
-    from routers.tts import router as tts_router
+    from routers.tts import router as tts_router, zonos_router
 
     app.include_router(tts_router)
+    app.include_router(zonos_router)
 except Exception:
     # Keep Audio Studio fully operational even if TTS module cannot load
     pass
@@ -135,6 +136,15 @@ def download_model(model_id: str) -> dict:
     try:
         model_manager.start_download(model_id)
         return {"status": "started", "id": model_id}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/models/{model_id}/download-missing")
+def download_missing_model_files(model_id: str) -> dict:
+    try:
+        model_manager.start_download_missing(model_id)
+        return {"status": "started", "id": model_id, "missing_only": True}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
