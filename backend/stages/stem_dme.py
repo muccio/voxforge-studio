@@ -93,7 +93,13 @@ class StemDmeStage:
             audio = np.stack([audio, audio], axis=1)
         total_samples = audio.shape[0]
 
+        import types
         import torch
+
+        if "pytorch_lightning" not in sys.modules:
+            pl_shim = types.ModuleType("pytorch_lightning")
+            pl_shim.LightningModule = torch.nn.Module
+            sys.modules["pytorch_lightning"] = pl_shim
 
         device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
         if progress_cb:
@@ -101,16 +107,45 @@ class StemDmeStage:
 
         model = None
         try:
-            ckpt = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
-            from core.model.wrapper import MultiMaskMultiSourceBandSplitRNNSimple
+            from src.models.bandit.bandit import Bandit
 
-            hparams = ckpt.get("hyper_parameters", {}) if isinstance(ckpt, dict) else {}
-            model_cfg = hparams.get("model", hparams) if isinstance(hparams, dict) else {}
-            model = MultiMaskMultiSourceBandSplitRNNSimple(**model_cfg) if model_cfg else MultiMaskMultiSourceBandSplitRNNSimple()
+            model = Bandit(
+                in_channels=1,
+                stems=["speech", "music", "sfx"],
+                band_type="musical",
+                n_bands=64,
+                normalize_channel_independently=False,
+                treat_channel_as_feature=True,
+                n_sqm_modules=8,
+                emb_dim=128,
+                rnn_dim=256,
+                bidirectional=True,
+                rnn_type="GRU",
+                mlp_dim=512,
+                hidden_activation="Tanh",
+                hidden_activation_kwargs=None,
+                complex_mask=True,
+                use_freq_weights=True,
+                n_fft=2048,
+                win_length=2048,
+                hop_length=512,
+                window_fn="hann_window",
+                wkwargs=None,
+                power=None,
+                center=True,
+                normalized=True,
+                pad_mode="reflect",
+                onesided=True,
+                fs=48000,
+                bandsplit_precisions="32",
+                tf_model_precisions="32",
+                mask_estim_precisions="32",
+            )
+            ckpt = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
             state = ckpt.get("state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
-            clean_state = {k.replace("model.", "", 1): v for k, v in state.items()}
-            model.load_state_dict(clean_state, strict=False)
-            model.to(device)
+            clean_state = {k.replace("model.", "", 1): v for k, v in state.items() if k.startswith("model.")}
+            model.load_state_dict(clean_state, strict=True)
+            model = model.float().to(device)
             model.eval()
 
             chunk_sec = 8.0
@@ -137,7 +172,7 @@ class StemDmeStage:
 
                     # Batch [2, 1, T] so L+R channels run together on MPS
                     batch = torch.from_numpy(seg.T[:, None, :]).to(device)
-                    pred = model({"audio": batch}) if hasattr(model, "forward") else model(batch)
+                    pred = model({"mixture": {"audio": batch}}, mode="inference")
                     est = pred.get("estimates", pred) if isinstance(pred, dict) else pred
 
                     w = win[:actual]
