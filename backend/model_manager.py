@@ -57,7 +57,8 @@ MODEL_PACKS: List[dict] = [
         "stage": "stems",
         "repo_id": "ssmall256/mlx-audio-separator",
         "stem_subdir": "stems",
-        "stem_file": "BS-Roformer-SW.ckpt",
+        "stem_pattern": "models/bs-roformer-sw/*",
+        "stem_file": "models/bs-roformer-sw/model.safetensors",
         "extra_repo": None,
         "expected_mb": 650.0,
     },
@@ -67,9 +68,10 @@ MODEL_PACKS: List[dict] = [
         "stage": "stems",
         "repo_id": "ssmall256/mlx-audio-separator",
         "stem_subdir": "stems",
-        "stem_file": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+        "stem_pattern": "models/mel-roformer-zfturbo-vocals-v1/*",
+        "stem_file": "models/mel-roformer-zfturbo-vocals-v1/model.safetensors",
         "extra_repo": None,
-        "expected_mb": 640.0,
+        "expected_mb": 460.0,
     },
     {
         "id": "stem_htdemucs_ft",
@@ -77,7 +79,8 @@ MODEL_PACKS: List[dict] = [
         "stage": "stems",
         "repo_id": "ssmall256/mlx-audio-separator",
         "stem_subdir": "stems",
-        "stem_file": "htdemucs_ft.yaml",
+        "stem_pattern": "models/htdemucs_ft/*",
+        "stem_file": "models/htdemucs_ft/htdemucs_ft.safetensors",
         "extra_repo": None,
         "expected_mb": 340.0,
     },
@@ -253,7 +256,9 @@ class ModelManager:
         pdir = self.pack_dir(model_id)
         if pack and pack.get("stem_file") and pack.get("stem_subdir") == "stems":
             sfp = pdir / pack["stem_file"]
-            if sfp.exists():
+            if sfp.parent != pdir and sfp.parent.exists():
+                shutil.rmtree(sfp.parent, ignore_errors=True)
+            elif sfp.exists():
                 sfp.unlink(missing_ok=True)
         elif pdir.exists():
             shutil.rmtree(pdir, ignore_errors=True)
@@ -319,18 +324,14 @@ class ModelManager:
                         dst = target_dir / stem_file
                         urllib.request.urlretrieve(pack["fallback_url"], str(dst))
                 else:
-                    try:
-                        from mlx_audio_separator import Separator
-
-                        sep = Separator(model_file_dir=str(target_dir))
-                        sep.load_model(model_filename=stem_file)
-                    except Exception:
-                        hf_hub_download(
-                            repo_id=pack["repo_id"],
-                            filename=stem_file,
-                            local_dir=str(target_dir),
-                            local_dir_use_symlinks=False,
-                        )
+                    pattern = pack.get("stem_pattern")
+                    snapshot_download(
+                        repo_id=pack["repo_id"],
+                        local_dir=str(target_dir),
+                        local_dir_use_symlinks=False,
+                        allow_patterns=[pattern] if pattern else [stem_file],
+                        resume_download=True,
+                    )
             else:
                 dl_kwargs = dict(
                     repo_id=pack["repo_id"],

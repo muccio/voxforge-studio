@@ -49,7 +49,7 @@ if [[ ! -x "$BACKEND_DIR/.venv-tts/bin/python" ]]; then
   "$PYTHON_BIN" -m venv "$BACKEND_DIR/.venv-tts"
 fi
 "$BACKEND_DIR/.venv-tts/bin/python" -m pip install --no-cache-dir --upgrade pip wheel setuptools
-"$BACKEND_DIR/.venv-tts/bin/python" -m pip install --no-cache-dir mlx-audio soundfile
+"$BACKEND_DIR/.venv-tts/bin/python" -m pip install --no-cache-dir mlx-audio mlx-audio-separator soundfile
 
 echo "==> Installing Frontend dependencies..."
 cd "$FRONTEND_DIR"

@@ -1,6 +1,9 @@
 import gc
+import json
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
@@ -9,11 +12,11 @@ import soundfile as sf
 
 from config import apply_model_env, get_models_dir
 
-MODE_MODEL_MAP: Dict[str, str] = {
-    "music_6": "BS-Roformer-SW.ckpt",
-    "music_4_roformer": "BS-Roformer-SW.ckpt",
-    "music_4_fast": "htdemucs_ft.yaml",
-    "music_2": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+MODE_MODEL_MAP: Dict[str, tuple[str, str]] = {
+    "music_6": ("bs-roformer-sw", "models/bs-roformer-sw"),
+    "music_4_roformer": ("bs-roformer-sw", "models/bs-roformer-sw"),
+    "music_4_fast": ("htdemucs_ft", "models/htdemucs_ft"),
+    "music_2": ("mel-roformer-zfturbo-vocals-v1", "models/mel-roformer-zfturbo-vocals-v1"),
 }
 
 STEM_LABELS: Dict[str, str] = {
@@ -93,70 +96,101 @@ class StemMusicStage:
         models_dir = apply_model_env(get_models_dir())
         stems_model_dir = models_dir / "stems"
         stems_model_dir.mkdir(parents=True, exist_ok=True)
-        os.environ["MLX_AUDIO_SEPARATOR_DEMUCS_CACHE_DIR"] = str(stems_model_dir / "demucs")
 
-        model_filename = MODE_MODEL_MAP.get(mode, "BS-Roformer-SW.ckpt")
-        if progress_cb:
-            progress_cb(10.0, f"Inizializzazione motore MLX ({model_filename})...")
-
-        Separator = None
-        is_mlx = False
-        try:
-            from mlx_audio_separator import Separator as MlxSeparator
-
-            Separator = MlxSeparator
-            is_mlx = True
-        except Exception:
-            try:
-                from audio_separator.separator import Separator as TorchSeparator
-
-                Separator = TorchSeparator
-            except Exception as exc:
-                raise RuntimeError(
-                    f"Motore separazione stem non installato (mlx-audio-separator): {exc}. "
-                    "Esegui ./scripts/setup_macos.sh."
-                )
-
+        model_name, model_rel_dir = MODE_MODEL_MAP.get(mode, ("bs-roformer-sw", "models/bs-roformer-sw"))
+        local_model_dir = stems_model_dir / model_rel_dir
         raw_out_dir = job_dir / "_raw_stems"
         raw_out_dir.mkdir(parents=True, exist_ok=True)
 
-        sep_kwargs = dict(
-            model_file_dir=str(stems_model_dir),
-            output_dir=str(raw_out_dir),
-            output_format="WAV",
+        if progress_cb:
+            progress_cb(12.0, f"Inizializzazione motore MLX ({model_name})...")
+
+        # Run mlx-audio-separator in the isolated MLX venv (numpy>=2 + mlx>=0.32)
+        from tts.manager import _find_tts_python
+
+        mlx_py = _find_tts_python() or Path(sys.executable)
+        env = os.environ.copy()
+        env["MLX_AUDIO_SEPARATOR_DEMUCS_CACHE_DIR"] = str(stems_model_dir / "demucs")
+        env["HF_HOME"] = str(stems_model_dir / "_hf_cache")
+        env["HF_HUB_CACHE"] = str(stems_model_dir / "_hf_cache")
+        env["HF_HUB_DISABLE_XET"] = "1"
+
+        runner = """
+import json, sys
+from pathlib import Path
+from mlx_audio_separator import Separator
+
+model_dir = sys.argv[1]
+model_name = sys.argv[2]
+input_wav = sys.argv[3]
+out_dir = sys.argv[4]
+quality = sys.argv[5]
+
+kwargs = dict(
+    model_file_dir=model_dir,
+    output_dir=out_dir,
+    output_format="WAV",
+    write_workers=4,
+    cache_clear_policy="deferred",
+)
+try:
+    sep = Separator(**kwargs)
+except TypeError:
+    sep = Separator(model_file_dir=model_dir, output_dir=out_dir, output_format="WAV")
+
+# Support loading by local safetensors/dir or official MLX model name
+candidates = [model_name]
+mdir = Path(model_dir)
+for p in list(mdir.glob("*.safetensors")) + list(mdir.glob("*.ckpt")):
+    candidates.insert(0, p.name)
+loaded = False
+last_err = None
+for cand in candidates:
+    try:
+        sep.load_model(model_filename=cand)
+        loaded = True
+        break
+    except Exception as exc:
+        last_err = exc
+if not loaded:
+    raise RuntimeError(f"Impossibile caricare modello {model_name}: {last_err}")
+
+files = sep.separate(input_wav)
+print("VOXFORGE_STEMS_JSON:" + json.dumps([str(f) for f in (files or [])]))
+"""
+        if progress_cb:
+            progress_cb(30.0, f"Separazione tracce musicali su Apple Silicon MLX ({model_name})...")
+
+        proc = subprocess.run(
+            [
+                str(mlx_py),
+                "-c",
+                runner,
+                str(local_model_dir if local_model_dir.exists() else stems_model_dir),
+                model_name,
+                str(input_wav),
+                str(raw_out_dir),
+                quality,
+            ],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
-        if is_mlx:
-            # Tuned for Apple Silicon M2 Max 64 GB Unified RAM
-            sep_kwargs.update(
-                {
-                    "write_workers": 4,
-                    "cache_clear_policy": "deferred",
-                    "mdx_params": {"overlap": 0.75 if quality == "studio" else 0.5},
-                }
-            )
+        if proc.returncode != 0:
+            err_tail = (proc.stderr or proc.stdout or "Errore sconosciuto").strip().splitlines()[-1]
+            raise RuntimeError(f"mlx-audio-separator fallito: {err_tail}")
 
-        try:
-            separator = Separator(**sep_kwargs)
-        except TypeError:
-            separator = Separator(
-                model_file_dir=str(stems_model_dir),
-                output_dir=str(raw_out_dir),
-                output_format="WAV",
-            )
-
-        if progress_cb:
-            progress_cb(25.0, f"Caricamento modello {model_filename} su Apple Silicon GPU...")
-        separator.load_model(model_filename=model_filename)
-
-        if progress_cb:
-            progress_cb(45.0, "Separazione tracce musicali in corso...")
-        out_files = separator.separate(str(input_wav))
+        out_files: List[str] = []
+        for line in proc.stdout.splitlines():
+            if line.startswith("VOXFORGE_STEMS_JSON:"):
+                out_files = json.loads(line.split("VOXFORGE_STEMS_JSON:", 1)[1])
 
         if progress_cb:
             progress_cb(82.0, "Normalizzazione 24-bit WAV e rifinitura stem...")
 
         stem_map: Dict[str, Path] = {}
-        for f in out_files or []:
+        for f in out_files:
             src = Path(f)
             if not src.is_absolute():
                 src = raw_out_dir / src
@@ -173,16 +207,7 @@ class StemMusicStage:
         if mode == "music_4_roformer":
             stem_map = _fold_to_four_stems(stem_map, job_dir)
 
-        del separator
         gc.collect()
-        try:
-            import mlx.core as mx
-
-            if hasattr(mx, "clear_cache"):
-                mx.clear_cache()
-        except Exception:
-            pass
-
         order = ["vocals", "instrumental", "drums", "bass", "guitar", "piano", "other"]
         ordered_keys = [k for k in order if k in stem_map] + [k for k in stem_map if k not in order]
         results: List[dict] = []
