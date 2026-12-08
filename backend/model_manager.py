@@ -55,10 +55,10 @@ MODEL_PACKS: List[dict] = [
         "id": "stem_bs_roformer_sw",
         "name": "BS-RoFormer-SW (6 Stem Musica)",
         "stage": "stems",
-        "repo_id": "ssmall256/mlx-audio-separator",
+        "repo_id": "mlx-audio-separator",
         "stem_subdir": "stems",
-        "stem_pattern": "models/bs-roformer-sw/*",
-        "stem_file": "models/bs-roformer-sw/model.safetensors",
+        "stem_file": "BS-Roformer-SW.ckpt",
+        "mlx_sep_model": "BS-Roformer-SW.ckpt",
         "extra_repo": None,
         "expected_mb": 650.0,
     },
@@ -66,21 +66,21 @@ MODEL_PACKS: List[dict] = [
         "id": "stem_bs_roformer_2s",
         "name": "BS-RoFormer Vocals (2 Stem Musica)",
         "stage": "stems",
-        "repo_id": "ssmall256/mlx-audio-separator",
+        "repo_id": "mlx-community/mel-roformer-zfturbo-vocals-v1-mlx",
         "stem_subdir": "stems",
-        "stem_pattern": "models/mel-roformer-zfturbo-vocals-v1/*",
-        "stem_file": "models/mel-roformer-zfturbo-vocals-v1/model.safetensors",
+        "stem_file": "mel-roformer-zfturbo-vocals-v1-mlx/model.safetensors",
+        "mlx_sep_model": "mel-roformer-zfturbo-vocals-v1-mlx",
         "extra_repo": None,
-        "expected_mb": 460.0,
+        "expected_mb": 68.0,
     },
     {
         "id": "stem_htdemucs_ft",
         "name": "HTDemucs FT (4 Stem Rapido)",
         "stage": "stems",
-        "repo_id": "ssmall256/mlx-audio-separator",
+        "repo_id": "mlx-audio-separator",
         "stem_subdir": "stems",
-        "stem_pattern": "models/htdemucs_ft/*",
-        "stem_file": "models/htdemucs_ft/htdemucs_ft.safetensors",
+        "stem_file": "htdemucs_ft.yaml",
+        "mlx_sep_model": "htdemucs_ft.yaml",
         "extra_repo": None,
         "expected_mb": 340.0,
     },
@@ -324,14 +324,27 @@ class ModelManager:
                         dst = target_dir / stem_file
                         urllib.request.urlretrieve(pack["fallback_url"], str(dst))
                 else:
-                    pattern = pack.get("stem_pattern")
-                    snapshot_download(
-                        repo_id=pack["repo_id"],
-                        local_dir=str(target_dir),
-                        local_dir_use_symlinks=False,
-                        allow_patterns=[pattern] if pattern else [stem_file],
-                        resume_download=True,
-                    )
+                    import os, subprocess, sys
+                    from tts.manager import _find_tts_python
+
+                    mlx_py = _find_tts_python() or Path(sys.executable)
+                    env = os.environ.copy()
+                    env["MLX_AUDIO_SEPARATOR_DEMUCS_CACHE_DIR"] = str(target_dir / "demucs")
+                    env["HF_HOME"] = str(target_dir / "_hf_cache")
+                    env["HF_HUB_CACHE"] = str(target_dir / "_hf_cache")
+                    env["HF_HUB_DISABLE_XET"] = "1"
+                    mlx_name = pack.get("mlx_sep_model") or stem_file
+                    cmd = [
+                        str(mlx_py),
+                        "-c",
+                        "import sys; from mlx_audio_separator import Separator; "
+                        "s = Separator(model_file_dir=sys.argv[1]); s.load_model(model_filename=sys.argv[2])",
+                        str(target_dir),
+                        mlx_name,
+                    ]
+                    proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                    if proc.returncode != 0:
+                        raise RuntimeError((proc.stderr or proc.stdout or "Download MLX stem fallito").strip().splitlines()[-1])
             else:
                 dl_kwargs = dict(
                     repo_id=pack["repo_id"],

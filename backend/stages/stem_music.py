@@ -12,11 +12,11 @@ import soundfile as sf
 
 from config import apply_model_env, get_models_dir
 
-MODE_MODEL_MAP: Dict[str, tuple[str, str]] = {
-    "music_6": ("bs-roformer-sw", "models/bs-roformer-sw"),
-    "music_4_roformer": ("bs-roformer-sw", "models/bs-roformer-sw"),
-    "music_4_fast": ("htdemucs_ft", "models/htdemucs_ft"),
-    "music_2": ("mel-roformer-zfturbo-vocals-v1", "models/mel-roformer-zfturbo-vocals-v1"),
+MODE_MODEL_MAP: Dict[str, str] = {
+    "music_6": "BS-Roformer-SW.ckpt",
+    "music_4_roformer": "BS-Roformer-SW.ckpt",
+    "music_4_fast": "htdemucs_ft.yaml",
+    "music_2": "mel-roformer-zfturbo-vocals-v1-mlx",
 }
 
 STEM_LABELS: Dict[str, str] = {
@@ -97,8 +97,7 @@ class StemMusicStage:
         stems_model_dir = models_dir / "stems"
         stems_model_dir.mkdir(parents=True, exist_ok=True)
 
-        model_name, model_rel_dir = MODE_MODEL_MAP.get(mode, ("bs-roformer-sw", "models/bs-roformer-sw"))
-        local_model_dir = stems_model_dir / model_rel_dir
+        model_name = MODE_MODEL_MAP.get(mode, "BS-Roformer-SW.ckpt")
         raw_out_dir = job_dir / "_raw_stems"
         raw_out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -117,14 +116,12 @@ class StemMusicStage:
 
         runner = """
 import json, sys
-from pathlib import Path
 from mlx_audio_separator import Separator
 
 model_dir = sys.argv[1]
 model_name = sys.argv[2]
 input_wav = sys.argv[3]
 out_dir = sys.argv[4]
-quality = sys.argv[5]
 
 kwargs = dict(
     model_file_dir=model_dir,
@@ -138,23 +135,7 @@ try:
 except TypeError:
     sep = Separator(model_file_dir=model_dir, output_dir=out_dir, output_format="WAV")
 
-# Support loading by local safetensors/dir or official MLX model name
-candidates = [model_name]
-mdir = Path(model_dir)
-for p in list(mdir.glob("*.safetensors")) + list(mdir.glob("*.ckpt")):
-    candidates.insert(0, p.name)
-loaded = False
-last_err = None
-for cand in candidates:
-    try:
-        sep.load_model(model_filename=cand)
-        loaded = True
-        break
-    except Exception as exc:
-        last_err = exc
-if not loaded:
-    raise RuntimeError(f"Impossibile caricare modello {model_name}: {last_err}")
-
+sep.load_model(model_filename=model_name)
 files = sep.separate(input_wav)
 print("VOXFORGE_STEMS_JSON:" + json.dumps([str(f) for f in (files or [])]))
 """
@@ -166,11 +147,10 @@ print("VOXFORGE_STEMS_JSON:" + json.dumps([str(f) for f in (files or [])]))
                 str(mlx_py),
                 "-c",
                 runner,
-                str(local_model_dir if local_model_dir.exists() else stems_model_dir),
+                str(stems_model_dir),
                 model_name,
                 str(input_wav),
                 str(raw_out_dir),
-                quality,
             ],
             env=env,
             stdout=subprocess.PIPE,
