@@ -5,6 +5,7 @@ import { FileAudio, Loader2 } from "lucide-react";
 import { api } from "./api";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { ModelManagerModal } from "./components/ModelManagerModal";
+import { StemStudioView } from "./components/StemStudioView";
 import { StudioTab, TopBar } from "./components/TopBar";
 import { TranscriptEditor } from "./components/TranscriptEditor";
 import { TtsStudio } from "./components/TtsStudio";
@@ -365,6 +366,23 @@ export default function App() {
           onSendToAudioStudio={async (audioPath) => {
             await handleImportPath(audioPath);
             setActiveTab("audio");
+          }}
+          onNotify={setToast}
+        />
+      </div>
+
+      <div className={`flex-1 min-h-0 flex flex-col ${activeTab === "stems" ? "" : "hidden"}`}>
+        <StemStudioView
+          models={models}
+          onHandoffToVoice={(handoff) => {
+            setJobId(handoff.voice_job_id);
+            setDuration(handoff.duration);
+            setIsVideo(false);
+            setTracks(["original"]);
+            setWords([]);
+            setEdlCuts([]);
+            setActiveTab("audio");
+            setToast("Stem caricato in Restauro Voce.");
           }}
           onNotify={setToast}
         />

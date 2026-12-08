@@ -129,3 +129,37 @@ class ExportRequest(BaseModel):
 
 class ExportResponse(BaseModel):
     exported_files: list[str]
+
+
+class StemInfo(BaseModel):
+    id: str
+    label: str
+    url: str
+    peak_db: float
+    duration: float
+
+
+class StemProcessRequest(BaseModel):
+    mode: Literal["music_6", "music_4_roformer", "music_4_fast", "music_2", "dme_bandit"] = "music_6"
+    quality: Literal["balanced", "studio"] = "balanced"
+    output_format: Literal["wav24", "flac24"] = "wav24"
+
+
+class StemResult(BaseModel):
+    stems: list[StemInfo]
+
+
+class StemExportRequest(BaseModel):
+    stem_ids: list[str] = Field(default_factory=list)
+    output_dir: str
+    format: Literal["wav24", "flac24"] = "wav24"
+
+
+class StemHandoffRequest(BaseModel):
+    stem_id: str
+
+
+class StemHandoffResponse(BaseModel):
+    voice_job_id: str
+    original_audio_url: str
+    duration: float

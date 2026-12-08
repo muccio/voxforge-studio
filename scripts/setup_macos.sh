@@ -38,6 +38,12 @@ pip install --no-cache-dir --no-deps resemble-enhance==0.0.1
 echo "==> Installing PyInstaller..."
 pip install --no-cache-dir pyinstaller
 
+if [[ ! -d "$BACKEND_DIR/vendor/bandit_v2" ]]; then
+  echo "==> Cloning kwatcharasupat/bandit-v2 into backend/vendor/bandit_v2..."
+  mkdir -p "$BACKEND_DIR/vendor"
+  git clone --depth 1 https://github.com/kwatcharasupat/bandit-v2.git "$BACKEND_DIR/vendor/bandit_v2"
+fi
+
 echo "==> Setting up isolated TTS Studio virtual environment in backend/.venv-tts (mlx-audio)..."
 if [[ ! -x "$BACKEND_DIR/.venv-tts/bin/python" ]]; then
   "$PYTHON_BIN" -m venv "$BACKEND_DIR/.venv-tts"

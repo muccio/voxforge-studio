@@ -133,8 +133,18 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
             {errorMsg && <p className="text-xs text-rose-400">{errorMsg}</p>}
           </div>
 
-          <div className="space-y-2.5">
-            {models.map((m) => (
+          <div className="space-y-4 max-h-[55vh] overflow-y-auto pr-1">
+            {[
+              { title: "Restauro Voce & TTS", items: models.filter((m) => m.stage !== "stems") },
+              { title: "Separazione Stem & DME", items: models.filter((m) => m.stage === "stems") },
+            ]
+              .filter((g) => g.items.length > 0)
+              .map((group) => (
+                <div key={group.title} className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {group.title}
+                  </div>
+                  {group.items.map((m) => (
               <div
                 key={m.id}
                 className="bg-[#0e1014] border border-[#242936] rounded-lg p-3.5 flex flex-col gap-2"
@@ -215,7 +225,9 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
 
                 {m.error && <div className="text-xs text-rose-400">{m.error}</div>}
               </div>
-            ))}
+                  ))}
+                </div>
+              ))}
           </div>
         </div>
 

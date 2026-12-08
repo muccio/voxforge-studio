@@ -51,6 +51,47 @@ MODEL_PACKS: List[dict] = [
         "steering_file": "gguf/steer.gguf",
         "accents_file": "gguf/edit/accents.gguf",
     },
+    {
+        "id": "stem_bs_roformer_sw",
+        "name": "BS-RoFormer-SW (6 Stem Musica)",
+        "stage": "stems",
+        "repo_id": "ssmall256/mlx-audio-separator",
+        "stem_subdir": "stems",
+        "stem_file": "BS-Roformer-SW.ckpt",
+        "extra_repo": None,
+        "expected_mb": 650.0,
+    },
+    {
+        "id": "stem_bs_roformer_2s",
+        "name": "BS-RoFormer Vocals (2 Stem Musica)",
+        "stage": "stems",
+        "repo_id": "ssmall256/mlx-audio-separator",
+        "stem_subdir": "stems",
+        "stem_file": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+        "extra_repo": None,
+        "expected_mb": 640.0,
+    },
+    {
+        "id": "stem_htdemucs_ft",
+        "name": "HTDemucs FT (4 Stem Rapido)",
+        "stage": "stems",
+        "repo_id": "ssmall256/mlx-audio-separator",
+        "stem_subdir": "stems",
+        "stem_file": "htdemucs_ft.yaml",
+        "extra_repo": None,
+        "expected_mb": 340.0,
+    },
+    {
+        "id": "dme_bandit_v2",
+        "name": "BandIt v2 DnR v3 (Dialoghi / Musica / SFX, 48 kHz)",
+        "stage": "stems",
+        "repo_id": "jsoncx/bandit-v2",
+        "stem_subdir": "stems/bandit_v2",
+        "stem_file": "checkpoint-multi.ckpt",
+        "fallback_url": "https://zenodo.org/records/12701995/files/checkpoint-multi.ckpt?download=1",
+        "extra_repo": None,
+        "expected_mb": 447.0,
+    },
 ]
 
 
@@ -72,6 +113,9 @@ class ModelManager:
 
     def pack_dir(self, model_id: str, models_dir: Optional[Path] = None) -> Path:
         base = models_dir or get_models_dir()
+        pack = next((p for p in MODEL_PACKS if p["id"] == model_id), None)
+        if pack and pack.get("stem_subdir"):
+            return base / pack["stem_subdir"]
         return base / model_id
 
     def _dir_size_mb(self, path: Path) -> float:
@@ -107,6 +151,9 @@ class ModelManager:
     def is_installed(self, model_id: str, models_dir: Optional[Path] = None) -> bool:
         pack = next((p for p in MODEL_PACKS if p["id"] == model_id), None)
         pdir = self.pack_dir(model_id, models_dir)
+        if pack and pack.get("stem_file"):
+            stem_fp = pdir / pack["stem_file"]
+            return stem_fp.is_file() and stem_fp.stat().st_size > 1024
         if pack and pack.get("required_files"):
             missing, _, _, _ = self._inspect_pack_files(pack, pdir)
             return len(missing) == 0
@@ -202,8 +249,13 @@ class ModelManager:
         with self._lock:
             if self._states[model_id]["downloading"]:
                 raise RuntimeError("Impossibile eliminare durante il download attivo")
+        pack = next((p for p in MODEL_PACKS if p["id"] == model_id), None)
         pdir = self.pack_dir(model_id)
-        if pdir.exists():
+        if pack and pack.get("stem_file") and pack.get("stem_subdir") == "stems":
+            sfp = pdir / pack["stem_file"]
+            if sfp.exists():
+                sfp.unlink(missing_ok=True)
+        elif pdir.exists():
             shutil.rmtree(pdir, ignore_errors=True)
         with self._lock:
             self._states[model_id] = {"downloading": False, "progress": 0.0, "error": None}
@@ -246,20 +298,49 @@ class ModelManager:
         mon.start()
 
         try:
-            from huggingface_hub import snapshot_download
+            from huggingface_hub import hf_hub_download, snapshot_download
 
             if cancel_ev.is_set():
                 raise InterruptedError("Download annullato")
 
-            dl_kwargs = dict(
-                repo_id=pack["repo_id"],
-                local_dir=str(target_dir),
-                local_dir_use_symlinks=False,
-                resume_download=True,
-            )
-            if allow_patterns:
-                dl_kwargs["allow_patterns"] = allow_patterns
-            snapshot_download(**dl_kwargs)
+            if pack.get("stem_file"):
+                stem_file = pack["stem_file"]
+                if mid == "dme_bandit_v2":
+                    try:
+                        hf_hub_download(
+                            repo_id=pack["repo_id"],
+                            filename=stem_file,
+                            local_dir=str(target_dir),
+                            local_dir_use_symlinks=False,
+                        )
+                    except Exception:
+                        import urllib.request
+
+                        dst = target_dir / stem_file
+                        urllib.request.urlretrieve(pack["fallback_url"], str(dst))
+                else:
+                    try:
+                        from mlx_audio_separator import Separator
+
+                        sep = Separator(model_file_dir=str(target_dir))
+                        sep.load_model(model_filename=stem_file)
+                    except Exception:
+                        hf_hub_download(
+                            repo_id=pack["repo_id"],
+                            filename=stem_file,
+                            local_dir=str(target_dir),
+                            local_dir_use_symlinks=False,
+                        )
+            else:
+                dl_kwargs = dict(
+                    repo_id=pack["repo_id"],
+                    local_dir=str(target_dir),
+                    local_dir_use_symlinks=False,
+                    resume_download=True,
+                )
+                if allow_patterns:
+                    dl_kwargs["allow_patterns"] = allow_patterns
+                snapshot_download(**dl_kwargs)
 
             if cancel_ev.is_set():
                 raise InterruptedError("Download annullato")

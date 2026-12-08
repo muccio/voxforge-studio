@@ -96,3 +96,43 @@ export interface ExportRequest {
   edl_cuts: { start: number; end: number }[];
   output_dir: string;
 }
+
+export type StemMode =
+  | "music_6"
+  | "music_4_roformer"
+  | "music_4_fast"
+  | "music_2"
+  | "dme_bandit";
+
+export type StemQuality = "balanced" | "studio";
+export type StemFormat = "wav24" | "flac24";
+
+export interface StemUploadResponse {
+  job_id: string;
+  filename: string;
+  duration: number;
+  is_video: boolean;
+  original_url: string;
+}
+
+export interface StemItem {
+  id: string;
+  label: string;
+  url: string;
+  peak_db: number;
+  duration: number;
+}
+
+export interface StemProgressEvent {
+  stage: string;
+  progress: number;
+  message: string;
+  done: boolean;
+  stems?: StemItem[];
+}
+
+export interface StemHandoffResponse {
+  voice_job_id: string;
+  original_audio_url: string;
+  duration: number;
+}

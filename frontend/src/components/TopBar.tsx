@@ -1,8 +1,8 @@
 import React from "react";
-import { AudioLines, Cpu, HardDrive, Mic2, Play, Sparkles, Upload, Wand2 } from "lucide-react";
+import { AudioLines, Cpu, HardDrive, Layers, Mic2, Play, Sparkles, Upload, Wand2 } from "lucide-react";
 import { HealthStatus, StageToggles } from "../types";
 
-export type StudioTab = "audio" | "tts";
+export type StudioTab = "audio" | "tts" | "stems";
 
 interface TopBarProps {
   activeTab: StudioTab;
@@ -73,6 +73,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Mic2 className="w-3.5 h-3.5" />
             TTS Studio
+          </button>
+          <button
+            onClick={() => onChangeTab("stems")}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
+              activeTab === "stems"
+                ? "bg-[#3b82f6] text-white"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Stem &amp; DME
           </button>
         </div>
 

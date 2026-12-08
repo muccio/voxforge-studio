@@ -27,6 +27,11 @@ mkdir -p "$BACKEND_RES" "$BIN_RES" "$PYINSTALLER_WORK"
 
 echo "==> Building standalone PyInstaller --onedir backend..."
 cd "$BACKEND_DIR"
+PYINSTALLER_EXTRA=()
+if [[ -d "$BACKEND_DIR/vendor/bandit_v2" ]]; then
+  PYINSTALLER_EXTRA+=(--add-data "$BACKEND_DIR/vendor/bandit_v2:vendor/bandit_v2")
+fi
+
 "$BACKEND_DIR/.venv/bin/pyinstaller" \
   --noconfirm \
   --clean \
@@ -45,6 +50,7 @@ cd "$BACKEND_DIR"
   --hidden-import uvicorn.protocols.http.auto \
   --hidden-import uvicorn.lifespan.on \
   --add-data "$BACKEND_DIR/tts/worker.py:tts" \
+  ${PYINSTALLER_EXTRA[@]+"${PYINSTALLER_EXTRA[@]}"} \
   "$BACKEND_DIR/entry.py"
 
 # Flatten --onedir output so binary lives at resources/backend/voxforge-backend
