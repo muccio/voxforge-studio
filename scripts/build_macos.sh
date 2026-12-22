@@ -31,6 +31,9 @@ PYINSTALLER_EXTRA=()
 if [[ -d "$BACKEND_DIR/vendor/bandit_v2" ]]; then
   PYINSTALLER_EXTRA+=(--add-data "$BACKEND_DIR/vendor/bandit_v2:vendor/bandit_v2")
 fi
+if [[ -d "$BACKEND_DIR/vendor/deformer" ]]; then
+  PYINSTALLER_EXTRA+=(--add-data "$BACKEND_DIR/vendor/deformer:vendor/deformer")
+fi
 
 "$BACKEND_DIR/.venv/bin/pyinstaller" \
   --noconfirm \

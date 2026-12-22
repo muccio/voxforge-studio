@@ -95,6 +95,26 @@ MODEL_PACKS: List[dict] = [
         "extra_repo": None,
         "expected_mb": 447.0,
     },
+    {
+        "id": "stem_deformer_m",
+        "name": "Meta DeFormer-M (12 Stem Musica, 152M)",
+        "stage": "stems",
+        "repo_id": "facebook/DeFormer",
+        "stem_subdir": "stems/deformer",
+        "stem_file": "deformer_m.pt",
+        "extra_repo": None,
+        "expected_mb": 582.0,
+    },
+    {
+        "id": "stem_deformer_s",
+        "name": "Meta DeFormer-S (12 Stem Rapido, 46M)",
+        "stage": "stems",
+        "repo_id": "facebook/DeFormer",
+        "stem_subdir": "stems/deformer",
+        "stem_file": "deformer_s.pt",
+        "extra_repo": None,
+        "expected_mb": 176.0,
+    },
 ]
 
 
@@ -254,7 +274,7 @@ class ModelManager:
                 raise RuntimeError("Impossibile eliminare durante il download attivo")
         pack = next((p for p in MODEL_PACKS if p["id"] == model_id), None)
         pdir = self.pack_dir(model_id)
-        if pack and pack.get("stem_file") and pack.get("stem_subdir") == "stems":
+        if pack and pack.get("stem_file") and pack.get("stem_subdir") in ("stems", "stems/deformer"):
             sfp = pdir / pack["stem_file"]
             if sfp.parent != pdir and sfp.parent.exists():
                 shutil.rmtree(sfp.parent, ignore_errors=True)
@@ -323,6 +343,13 @@ class ModelManager:
 
                         dst = target_dir / stem_file
                         urllib.request.urlretrieve(pack["fallback_url"], str(dst))
+                elif mid in ("stem_deformer_m", "stem_deformer_s"):
+                    hf_hub_download(
+                        repo_id=pack["repo_id"],
+                        filename=stem_file,
+                        local_dir=str(target_dir),
+                        local_dir_use_symlinks=False,
+                    )
                 else:
                     import os, subprocess, sys
                     from tts.manager import _find_tts_python

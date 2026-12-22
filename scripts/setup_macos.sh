@@ -43,6 +43,11 @@ if [[ ! -d "$BACKEND_DIR/vendor/bandit_v2" ]]; then
   mkdir -p "$BACKEND_DIR/vendor"
   git clone --depth 1 https://github.com/kwatcharasupat/bandit-v2.git "$BACKEND_DIR/vendor/bandit_v2"
 fi
+if [[ ! -d "$BACKEND_DIR/vendor/deformer" ]]; then
+  echo "==> Cloning facebookresearch/DeFormer into backend/vendor/deformer..."
+  mkdir -p "$BACKEND_DIR/vendor"
+  git clone --depth 1 https://github.com/facebookresearch/DeFormer.git "$BACKEND_DIR/vendor/deformer"
+fi
 
 echo "==> Setting up isolated TTS Studio virtual environment in backend/.venv-tts (mlx-audio)..."
 if [[ ! -x "$BACKEND_DIR/.venv-tts/bin/python" ]]; then

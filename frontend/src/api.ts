@@ -130,7 +130,14 @@ export const api = {
 
   stemsSeparate: (
     jobId: string,
-    payload: { mode: StemMode; quality: StemQuality; output_format: StemFormat }
+    payload: {
+      mode: StemMode;
+      quality: StemQuality;
+      output_format: StemFormat;
+      deformer_overlap?: number;
+      deformer_batch_size?: number;
+      deformer_stems?: string[];
+    }
   ) =>
     reqJson<{ status: string; job_id: string }>(`/api/stems/${jobId}/separate`, {
       method: "POST",

@@ -102,6 +102,8 @@ export type StemMode =
   | "music_4_roformer"
   | "music_4_fast"
   | "music_2"
+  | "music_deformer_m"
+  | "music_deformer_s"
   | "dme_bandit";
 
 export type StemQuality = "balanced" | "studio";

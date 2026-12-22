@@ -140,9 +140,20 @@ class StemInfo(BaseModel):
 
 
 class StemProcessRequest(BaseModel):
-    mode: Literal["music_6", "music_4_roformer", "music_4_fast", "music_2", "dme_bandit"] = "music_6"
+    mode: Literal[
+        "music_6",
+        "music_4_roformer",
+        "music_4_fast",
+        "music_2",
+        "music_deformer_m",
+        "music_deformer_s",
+        "dme_bandit",
+    ] = "music_6"
     quality: Literal["balanced", "studio"] = "balanced"
     output_format: Literal["wav24", "flac24"] = "wav24"
+    deformer_overlap: float = Field(default=0.5, ge=0.0, le=0.85)
+    deformer_batch_size: int = Field(default=2, ge=1, le=8)
+    deformer_stems: Optional[list[str]] = None
 
 
 class StemResult(BaseModel):

@@ -37,8 +37,25 @@ const MODE_REQUIRED_MODEL: Record<StemMode, string> = {
   music_4_roformer: "stem_bs_roformer_sw",
   music_4_fast: "stem_htdemucs_ft",
   music_2: "stem_bs_roformer_2s",
+  music_deformer_m: "stem_deformer_m",
+  music_deformer_s: "stem_deformer_s",
   dme_bandit: "dme_bandit_v2",
 };
+
+const DEFORMER_STEM_OPTIONS: { id: string; label: string }[] = [
+  { id: "vocals", label: "Voce" },
+  { id: "drums", label: "Batteria" },
+  { id: "bass", label: "Basso" },
+  { id: "piano", label: "Piano" },
+  { id: "ac_guitar", label: "Chit. Acustica" },
+  { id: "e_guitar", label: "Chit. Elettrica" },
+  { id: "keys", label: "Tastiere" },
+  { id: "strings", label: "Archi" },
+  { id: "wind", label: "Fiati" },
+  { id: "pitched_perc", label: "Perc. Intonate" },
+  { id: "sitar", label: "Sitar" },
+  { id: "sfx", label: "SFX" },
+];
 
 interface TrackMixState {
   muted: boolean;
@@ -56,6 +73,11 @@ export const StemStudioView: React.FC<StemStudioViewProps> = ({
   const [musicMode, setMusicMode] = useState<StemMode>("music_6");
   const [quality, setQuality] = useState<StemQuality>("balanced");
   const [exportFormat, setExportFormat] = useState<StemFormat>("wav24");
+  const [deformerOverlap, setDeformerOverlap] = useState<number>(0.5);
+  const [deformerBatchSize, setDeformerBatchSize] = useState<number>(2);
+  const [deformerStems, setDeformerStems] = useState<string[]>(
+    DEFORMER_STEM_OPTIONS.map((o) => o.id)
+  );
 
   const [jobId, setJobId] = useState<string | null>(null);
   const [filename, setFilename] = useState<string>("");
@@ -74,6 +96,7 @@ export const StemStudioView: React.FC<StemStudioViewProps> = ({
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
 
   const activeMode: StemMode = section === "dme" ? "dme_bandit" : musicMode;
+  const isDeformer = activeMode === "music_deformer_m" || activeMode === "music_deformer_s";
   const requiredModelId = MODE_REQUIRED_MODEL[activeMode];
   const requiredModel = models.find((m) => m.id === requiredModelId);
 
@@ -205,6 +228,13 @@ export const StemStudioView: React.FC<StemStudioViewProps> = ({
         mode: activeMode,
         quality,
         output_format: exportFormat,
+        ...(isDeformer
+          ? {
+              deformer_overlap: deformerOverlap,
+              deformer_batch_size: deformerBatchSize,
+              deformer_stems: deformerStems.length > 0 ? deformerStems : undefined,
+            }
+          : {}),
       });
     } catch (err) {
       es.close();
@@ -333,6 +363,8 @@ export const StemStudioView: React.FC<StemStudioViewProps> = ({
               <option value="music_4_roformer">4 Stem Qualità (BS-RoFormer-SW)</option>
               <option value="music_4_fast">4 Stem Rapido (HTDemucs FT)</option>
               <option value="music_2">2 Stem Voce/Base (BS-RoFormer)</option>
+              <option value="music_deformer_m">12 Stem Meta DeFormer-M (152M, Studio)</option>
+              <option value="music_deformer_s">12 Stem Meta DeFormer-S (46M, Rapido)</option>
             </select>
           ) : (
             <div className="flex items-center gap-2 text-xs">
@@ -368,6 +400,87 @@ export const StemStudioView: React.FC<StemStudioViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* DeFormer 12-Stem Parameters Bar */}
+      {isDeformer && (
+        <div className="bg-[#161920] border border-[#242936] rounded-lg px-3 py-2 flex flex-col gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3b82f6]">
+                Parametri DeFormer (12 Stem)
+              </span>
+              <label className="flex items-center gap-2 text-slate-300">
+                <span className="text-slate-400">Overlap</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.85}
+                  step={0.05}
+                  value={deformerOverlap}
+                  onChange={(e) => setDeformerOverlap(parseFloat(e.target.value))}
+                  className="w-24 accent-[#3b82f6]"
+                />
+                <span className="font-mono text-[11px] w-9">{deformerOverlap.toFixed(2)}</span>
+              </label>
+              <label className="flex items-center gap-2 text-slate-300">
+                <span className="text-slate-400">Batch Size</span>
+                <select
+                  value={deformerBatchSize}
+                  onChange={(e) => setDeformerBatchSize(parseInt(e.target.value, 10))}
+                  className="bg-[#0e1014] border border-[#242936] rounded px-2 py-0.5 text-xs text-slate-100"
+                >
+                  {[1, 2, 4, 8].map((b) => (
+                    <option key={b} value={b}>
+                      {b} finestre
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center gap-2 text-[11px]">
+              <button
+                onClick={() => setDeformerStems(DEFORMER_STEM_OPTIONS.map((o) => o.id))}
+                className="text-[#10b981] hover:underline"
+              >
+                Tutti (12)
+              </button>
+              <span className="text-slate-600">|</span>
+              <button
+                onClick={() => setDeformerStems(["vocals", "drums", "bass"])}
+                className="text-[#3b82f6] hover:underline"
+              >
+                Solo Voce/Batteria/Basso
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DEFORMER_STEM_OPTIONS.map((opt) => {
+              const active = deformerStems.includes(opt.id);
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() =>
+                    setDeformerStems((prev) =>
+                      prev.includes(opt.id)
+                        ? prev.length > 1
+                          ? prev.filter((x) => x !== opt.id)
+                          : prev
+                        : [...prev, opt.id]
+                    )
+                  }
+                  className={`px-2 py-0.5 rounded text-[11px] border transition-colors ${
+                    active
+                      ? "bg-[#3b82f6]/20 border-[#3b82f6]/50 text-slate-100"
+                      : "bg-[#0e1014] border-[#242936] text-slate-500 hover:text-slate-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Inline Missing-Model Guard */}
       {requiredModel && !requiredModel.installed && (

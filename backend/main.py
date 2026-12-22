@@ -445,6 +445,18 @@ def stems_separate(job_id: str, req: StemProcessRequest) -> dict:
                         quality=req.quality,
                         progress_cb=lambda p, m: _stem_emit(job_id, "dme", p, m),
                     )
+                elif req.mode in ("music_deformer_m", "music_deformer_s"):
+                    from stages.stem_deformer import StemDeFormerStage
+
+                    raw_stems = StemDeFormerStage().separate(
+                        orig_wav,
+                        jdir,
+                        mode=req.mode,
+                        overlap=req.deformer_overlap,
+                        batch_size=req.deformer_batch_size,
+                        stems=req.deformer_stems,
+                        progress_cb=lambda p, m: _stem_emit(job_id, "deformer", p, m),
+                    )
                 else:
                     from stages.stem_music import StemMusicStage
 
