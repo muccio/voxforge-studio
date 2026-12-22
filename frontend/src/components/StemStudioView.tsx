@@ -73,8 +73,8 @@ export const StemStudioView: React.FC<StemStudioViewProps> = ({
   const [musicMode, setMusicMode] = useState<StemMode>("music_6");
   const [quality, setQuality] = useState<StemQuality>("balanced");
   const [exportFormat, setExportFormat] = useState<StemFormat>("wav24");
-  const [deformerOverlap, setDeformerOverlap] = useState<number>(0.5);
-  const [deformerBatchSize, setDeformerBatchSize] = useState<number>(2);
+  const [deformerOverlap, setDeformerOverlap] = useState<number>(0.25);
+  const [deformerBatchSize, setDeformerBatchSize] = useState<number>(1);
   const [deformerStems, setDeformerStems] = useState<string[]>(
     DEFORMER_STEM_OPTIONS.map((o) => o.id)
   );
