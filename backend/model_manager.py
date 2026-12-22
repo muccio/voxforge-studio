@@ -176,7 +176,8 @@ class ModelManager:
         pdir = self.pack_dir(model_id, models_dir)
         if pack and pack.get("stem_file"):
             stem_fp = pdir / pack["stem_file"]
-            return stem_fp.is_file() and stem_fp.stat().st_size > 1024
+            min_bytes = 0 if stem_fp.suffix.lower() in (".yaml", ".yml", ".json") else 1024
+            return stem_fp.is_file() and stem_fp.stat().st_size > min_bytes
         if pack and pack.get("required_files"):
             missing, _, _, _ = self._inspect_pack_files(pack, pdir)
             return len(missing) == 0
